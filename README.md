@@ -1,0 +1,59 @@
+# Diagnostic Centre ERP starter
+
+A modular monolith starter for a single diagnostic centre. The first slice includes staff sign-in, role checks, patient registration, a test catalog, and lab-order tracking. It is a foundation for adding billing, appointments, sample workflow, inventory, reporting, and integrations as separate feature areas.
+
+## Stack
+
+- React + Vite client
+- Node.js + Express API
+- MongoDB + Mongoose
+- JWT bearer authentication and role-based access checks
+- npm workspaces for one-command local development
+
+## Run locally
+
+Requirements: Node.js 24 or newer, npm, and Docker (or a MongoDB instance).
+
+1. Copy `.env.example` to `.env` and replace `JWT_SECRET` and the seed password.
+2. Start MongoDB with `docker compose up -d mongo` (skip if you already have MongoDB).
+3. Install packages with `npm install`.
+4. Create the first administrator and starter test catalog with `npm run seed`.
+5. Start the API and client with `npm run dev`.
+6. Open `http://localhost:5173` and sign in with the email/password from `.env`.
+
+The API runs at `http://localhost:4000`; health check: `GET /api/health`.
+
+## Project layout
+
+```text
+client/                 React screens and shared UI
+server/src/
+  config/                MongoDB connection
+  middleware/            Authentication, role checks, errors
+  models/                User, patient, test, and order schemas
+  modules/               Feature routes and controllers
+  app.js                 Express app and middleware
+  index.js               Process entry point
+  scripts/seed.js        Initial admin and catalog seed
+```
+
+Each business area lives under `server/src/modules/<area>`; add its schema in `models/`, mount its router in `app.js`, and add its page under `client/src/pages/` as the ERP grows.
+
+## Initial API
+
+All routes except health and login require `Authorization: Bearer <token>`.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/api/health` | Service status |
+| POST | `/api/auth/login` | Staff sign-in |
+| GET | `/api/auth/me` | Current staff profile |
+| GET, POST | `/api/patients` | Search/list and register patients |
+| GET, POST | `/api/tests` | List catalog; administrators can add tests |
+| GET, POST | `/api/orders` | List and create lab orders |
+| PATCH | `/api/orders/:id/status` | Advance an order's workflow status |
+| GET | `/api/dashboard/summary` | Core operational counts |
+
+## Important scope note
+
+This is development boilerplate, not a production-ready clinical or financial system. Before storing real patient data, add and review your jurisdiction's privacy controls, audit trail, backups and restore process, access/session policy, encryption, retention rules, and operational security. The starter intentionally does not implement diagnostic result entry, report signing, analyzer interfaces, claims, or accounting.
