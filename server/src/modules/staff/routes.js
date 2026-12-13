@@ -1,0 +1,59 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import User from '../../models/User.js';
+import { allowRoles } from '../../middleware/auth.js';
+
+const router = Router();
+const roles = ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor', 'cashier'];
+const createSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.email().transform(value => value.toLowerCase()),
+  password: z.string().min(12).max(200),
+  role: z.enum(roles).default('receptionist')
+});
+
+router.use(allowRoles('owner', 'admin'));
+
+router.get('/', async (req, res) => {
+  const items = await User.find().select('name email role isActive createdAt').sort({ createdAt: -1 });
+  res.json({ items });
+});
+
+router.post('/', async (req, res) => {
+  const parsed = createSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Check the staff details. Passwords must be at least 12 characters.' });
+  if (parsed.data.role === 'owner' && req.user.role !== 'owner') {
+    return res.status(403).json({ message: 'Only an owner can create another owner account.' });
+  }
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  const item = await User.create({
+    name: parsed.data.name,
+    email: parsed.data.email,
+    role: parsed.data.role,
+    passwordHash
+  });
+  res.status(201).json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, isActive: item.isActive, createdAt: item.createdAt } });
+});
+
+router.patch('/:id/status', async (req, res) => {
+  const parsed = z.object({ isActive: z.boolean() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Choose whether this staff account should be active.' });
+  const item = await User.findById(req.params.id);
+  if (!item) return res.status(404).json({ message: 'Staff account not found.' });
+  if (String(item.id) === String(req.user.id) && !parsed.data.isActive) {
+    return res.status(409).json({ message: 'You cannot deactivate your own account.' });
+  }
+  if (item.role === 'owner' && req.user.role !== 'owner') {
+    return res.status(403).json({ message: 'Only an owner can change an owner account.' });
+  }
+  if (item.role === 'owner' && item.isActive && !parsed.data.isActive) {
+    const activeOwners = await User.countDocuments({ role: 'owner', isActive: true });
+    if (activeOwners <= 1) return res.status(409).json({ message: 'The centre must keep at least one active owner account.' });
+  }
+  item.isActive = parsed.data.isActive;
+  await item.save();
+  res.json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, isActive: item.isActive, createdAt: item.createdAt } });
+});
+
+export default router;

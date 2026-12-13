@@ -1,0 +1,126 @@
+{
+  "info": {
+    "name": "Diagnostic Centre ERP — Local API",
+    "description": "Starter API requests. Set email/password to the seeded centre administrator, then run Login before the protected requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api" },
+    { "key": "email", "value": "admin@example.com" },
+    { "key": "password", "value": "" },
+    { "key": "token", "value": "" },
+    { "key": "patientId", "value": "" },
+    { "key": "testId", "value": "" },
+    { "key": "orderId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [{
+        "name": "Check API health",
+        "request": { "method": "GET", "url": "{{baseUrl}}/health", "auth": { "type": "noauth" } }
+      }]
+    },
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Login",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": ["const body = pm.response.json();", "if (body.token) pm.collectionVariables.set('token', body.token);"]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/auth/login",
+            "auth": { "type": "noauth" }
+          }
+        },
+        { "name": "Current staff profile", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } }
+      ]
+    },
+    {
+      "name": "Patients",
+      "item": [
+        { "name": "List patients", "request": { "method": "GET", "url": "{{baseUrl}}/patients" } },
+        {
+          "name": "Register sample patient",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": ["const body = pm.response.json();", "if (body.item?._id) pm.collectionVariables.set('patientId', body.item._id);"]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"firstName\": \"Sample\",\n  \"lastName\": \"Patient\",\n  \"sex\": \"unspecified\",\n  \"phone\": \"\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/patients"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Test catalog",
+      "item": [{
+        "name": "List active tests",
+        "event": [{
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["const body = pm.response.json();", "if (body.items?.[0]?._id) pm.collectionVariables.set('testId', body.items[0]._id);"]
+          }
+        }],
+        "request": { "method": "GET", "url": "{{baseUrl}}/tests" }
+      }]
+    },
+    {
+      "name": "Lab orders",
+      "item": [
+        {
+          "name": "Create order for sample patient and first active test",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": ["const body = pm.response.json();", "if (body.item?._id) pm.collectionVariables.set('orderId', body.item._id);"]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"patientId\": \"{{patientId}}\",\n  \"testIds\": [\"{{testId}}\"]\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/orders"
+          }
+        },
+        {
+          "name": "List orders",
+          "request": { "method": "GET", "url": "{{baseUrl}}/orders" }
+        },
+        {
+          "name": "Advance order to collected",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"collected\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/orders/{{orderId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "item": [{ "name": "Get summary", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/summary" } }]
+    }
+  ]
+}

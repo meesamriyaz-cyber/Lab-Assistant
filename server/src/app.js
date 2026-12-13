@@ -10,6 +10,7 @@ import patientRoutes from './modules/patients/routes.js';
 import testRoutes from './modules/tests/routes.js';
 import orderRoutes from './modules/orders/routes.js';
 import dashboardRoutes from './modules/dashboard/routes.js';
+import staffRoutes from './modules/staff/routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -25,6 +26,7 @@ app.use('/api/patients', authenticate, patientRoutes);
 app.use('/api/tests', authenticate, testRoutes);
 app.use('/api/orders', authenticate, orderRoutes);
 app.use('/api/dashboard', authenticate, dashboardRoutes);
+app.use('/api/staff', authenticate, staffRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

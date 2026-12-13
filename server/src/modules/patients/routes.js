@@ -20,12 +20,13 @@ router.get('/', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const q = String(req.query.q || '').trim().slice(0, 100);
+  const search = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const filter = q ? {
     $or: [
-      { patientCode: { $regex: q, $options: 'i' } },
-      { firstName: { $regex: q, $options: 'i' } },
-      { lastName: { $regex: q, $options: 'i' } },
-      { phone: { $regex: q, $options: 'i' } }
+      { patientCode: { $regex: search, $options: 'i' } },
+      { firstName: { $regex: search, $options: 'i' } },
+      { lastName: { $regex: search, $options: 'i' } },
+      { phone: { $regex: search, $options: 'i' } }
     ]
   } : {};
   const [items, total] = await Promise.all([

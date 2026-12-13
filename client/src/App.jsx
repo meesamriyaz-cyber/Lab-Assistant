@@ -7,7 +7,8 @@ const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/patients', label: 'Patients', icon: UsersRound },
   { to: '/orders', label: 'Lab orders', icon: ClipboardList },
-  { to: '/tests', label: 'Test catalog', icon: FlaskConical }
+  { to: '/tests', label: 'Test catalog', icon: FlaskConical },
+  { to: '/team', label: 'Team access', icon: UsersRound }
 ];
 
 function App() {
@@ -41,16 +42,17 @@ function App() {
         <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
           <div className="brand"><span className="brand-mark"><Activity size={21} /></span><span><b>northstar</b><small>DIAGNOSTIC CENTRE</small></span></div>
           <div className="nav-caption">WORKSPACE</div>
-          <nav>{navItems.map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setMobileNav(false)}><Icon size={18} /><span>{label}</span>{label === 'Lab orders' && <span className="nav-pip" />}</NavLink>)}</nav>
+          <nav>{navItems.filter(({ to }) => to !== '/team' || ['owner', 'admin'].includes(user.role)).map(({ to, label, icon: Icon, end }) => <NavLink key={to} to={to} end={end} onClick={() => setMobileNav(false)}><Icon size={18} /><span>{label}</span>{label === 'Lab orders' && <span className="nav-pip" />}</NavLink>)}</nav>
           <div className="sidebar-bottom"><div className="centre-chip"><span className="chip-dot" /><span><b>Central branch</b><small>Centre workspace</small></span><ArrowUpRight size={15} /></div><button className="profile-button" onClick={signOut}><span className="avatar">{user.name?.slice(0, 1).toUpperCase()}</span><span className="profile-copy"><b>{user.name}</b><small>{user.role?.replace('_', ' ')}</small></span><LogOut size={16} /></button></div>
         </aside>
         <div className="main-column">
-          <header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button><div className="crumb">Operations <span>/</span> Core ERP</div><div className="topbar-right"><div className="status"><span /> All systems operational</div><span className="top-date">{new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())}</span></div></header>
+          <header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button><div className="crumb">Operations <span>/</span> Core ERP</div><div className="topbar-right"><div className="status"><span /> Centre workspace</div><span className="top-date">{new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())}</span></div></header>
           <main className="content"><Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/patients" element={<Patients />} />
             <Route path="/orders" element={<Orders />} />
             <Route path="/tests" element={<Tests />} />
+            <Route path="/team" element={['owner', 'admin'].includes(user.role) ? <Team currentUser={user} /> : <Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes></main>
         </div>
@@ -118,9 +120,10 @@ function Patients() {
   useEffect(() => { load(''); }, []);
   async function create(event) {
     event.preventDefault(); setBusy(true); setError('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const payload = Object.fromEntries(form.entries());
-    try { await api('/patients', { method: 'POST', body: JSON.stringify(payload) }); event.currentTarget.reset(); setShowForm(false); await load(''); }
+    try { await api('/patients', { method: 'POST', body: JSON.stringify(payload) }); formElement.reset(); setShowForm(false); await load(''); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(false); }
   }
@@ -181,6 +184,36 @@ function Tests() {
   const [error, setError] = useState('');
   useEffect(() => { api('/tests').then(data => setItems(data.items)).catch(err => setError(errorMessage(err))); }, []);
   return <><PageHeading eyebrow="SERVICE DIRECTORY" title="Test catalog" description="Your centre's active diagnostic services and sample requirements." /><section className="panel">{error && <div className="alert error">{error}</div>}<div className="table-toolbar"><div><p className="eyebrow">AVAILABLE SERVICES</p><h2>Diagnostic tests <span className="count-badge">{items.length}</span></h2></div></div>{!items.length ? <EmptyState title="Catalog is empty" text="Add your centre's tests through the test catalog API." /> : <div className="table-scroll"><table><thead><tr><th>TEST</th><th>DEPARTMENT</th><th>SPECIMEN</th><th>TURNAROUND</th><th>PRICE</th></tr></thead><tbody>{items.map(test => <tr key={test._id}><td><b>{test.name}</b><small className="cell-sub">{test.code}</small></td><td>{test.department}</td><td>{test.sampleType}</td><td>{test.turnaroundHours}h</td><td><b>₹{Number(test.price).toLocaleString('en-IN')}</b></td></tr>)}</tbody></table></div>}</section></>;
+}
+
+function Team({ currentUser }) {
+  const [items, setItems] = useState([]);
+  const [showForm, setShowForm] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    try { setError(''); const data = await api('/staff'); setItems(data.items); }
+    catch (err) { setError(errorMessage(err)); }
+  }
+  useEffect(() => { load(); }, []);
+  async function create(event) {
+    event.preventDefault(); setBusy(true); setError('');
+    const form = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(form.entries());
+    try { await api('/staff', { method: 'POST', body: JSON.stringify(payload) }); setShowForm(false); await load(); }
+    catch (err) { setError(errorMessage(err)); }
+    finally { setBusy(false); }
+  }
+  async function toggleActive(member) {
+    try { await api(`/staff/${member._id}/status`, { method: 'PATCH', body: JSON.stringify({ isActive: !member.isActive }) }); await load(); }
+    catch (err) { setError(errorMessage(err)); }
+  }
+  return <>
+    <PageHeading eyebrow="CENTRE ADMINISTRATION" title="Team access" description="Create staff accounts and manage centre access by role." action={<button className="button primary" onClick={() => setShowForm(!showForm)}><span>＋</span> Add staff member</button>} />
+    {error && <div className="alert error">{error}</div>}
+    {showForm && <section className="panel form-panel"><div className="panel-heading"><div><p className="eyebrow">NEW ACCOUNT</p><h2>Staff details</h2></div><button className="icon-button" onClick={() => setShowForm(false)} aria-label="Close">×</button></div><form className="form-grid" onSubmit={create}><label>Full name<input name="name" required maxLength="120" /></label><label>Work email<input name="email" type="email" required /></label><label>Temporary password<input name="password" type="password" minLength="12" required autoComplete="new-password" /></label><label>Role<select name="role" defaultValue="receptionist"><option value="admin">Administrator</option><option value="receptionist">Receptionist</option><option value="lab_technician">Lab technician</option><option value="doctor">Doctor</option><option value="cashier">Cashier</option>{currentUser.role === 'owner' && <option value="owner">Owner</option>}</select></label><div className="form-actions span-two"><button type="button" className="button secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="button primary" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button></div></form></section>}
+    <section className="panel"><div className="table-toolbar"><div><p className="eyebrow">CENTRE STAFF</p><h2>Staff accounts <span className="count-badge">{items.length}</span></h2></div></div>{!items.length ? <EmptyState title="No staff accounts found" text="Add an account for each person who needs access to this centre." /> : <div className="table-scroll"><table><thead><tr><th>STAFF MEMBER</th><th>EMAIL</th><th>ROLE</th><th>STATUS</th><th>ADDED</th><th></th></tr></thead><tbody>{items.map(member => <tr key={member._id}><td><div className="person-cell"><span className="table-avatar">{member.name?.slice(0, 1)}</span><b>{member.name}</b></div></td><td>{member.email}</td><td><span className="role-badge">{member.role.replaceAll('_', ' ')}</span></td><td><span className={`status-badge ${member.isActive ? 'completed' : 'cancelled'}`}><i />{member.isActive ? 'Active' : 'Inactive'}</span></td><td>{new Date(member.createdAt).toLocaleDateString('en-IN')}</td><td><button className="button secondary small-button" disabled={String(member._id) === String(currentUser.id) && member.isActive} onClick={() => toggleActive(member)}>{member.isActive ? 'Deactivate' : 'Reactivate'}</button></td></tr>)}</tbody></table></div>}</section>
+  </>;
 }
 
 function EmptyState({ title, text }) { return <div className="empty-state"><span className="empty-icon"><ClipboardList size={20} /></span><b>{title}</b><p>{text}</p></div>; }

@@ -23,6 +23,8 @@ Requirements: Node.js 24 or newer, npm, and Docker (or a MongoDB instance).
 
 The API runs at `http://localhost:4000`; health check: `GET /api/health`.
 
+To explore the API in Postman, import `postman/Diagnostic-Centre-ERP.postman_collection.json`, then set the `email` and `password` collection variables to your seeded admin credentials. The login request stores a bearer token for the remaining requests.
+
 ## Project layout
 
 ```text
@@ -53,6 +55,8 @@ All routes except health and login require `Authorization: Bearer <token>`.
 | GET, POST | `/api/orders` | List and create lab orders |
 | PATCH | `/api/orders/:id/status` | Advance an order's workflow status |
 | GET | `/api/dashboard/summary` | Core operational counts |
+| GET, POST | `/api/staff` | List staff and create accounts (owner/admin) |
+| PATCH | `/api/staff/:id/status` | Activate/deactivate a staff account |
 
 ## Important scope note
 
