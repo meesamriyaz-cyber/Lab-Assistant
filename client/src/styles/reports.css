@@ -1,0 +1,51 @@
+.report-toolbar-actions { display: flex; align-items: end; justify-content: flex-end; gap: 7px; }
+.report-version-select { display: grid; gap: 4px; color: #78857b; font-size: 8px; font-weight: 650; }
+.report-version-select select { min-width: 180px; height: 31px; padding: 0 8px; color: #3d5144; background: #fffefa; border: 1px solid #dfe5dd; border-radius: 7px; font-size: 9px; }
+.report-correction-note, .report-history-note { display: grid; gap: 4px; margin: 0 0 13px; padding: 10px 12px; color: #795e41; background: #f8f2e8; border: 1px solid #eee0c5; border-left: 3px solid #c4a26a; border-radius: 6px; font-size: 9px; }
+.report-correction-note b { color: #6f5133; font-size: 9px; }
+.report-history-note { color: #687b70; background: #f2f5ef; border-color: #e4e9e1; border-left-color: #90a695; }
+.report-history-panel { margin-bottom: 12px; padding: 10px 12px; background: #fffefa; border: 1px solid #e5e9e2; border-radius: 9px; }
+.report-history-panel > summary { color: #4e6255; cursor: pointer; font-size: 9px; font-weight: 680; }
+.report-history-panel > summary .count-chip { margin-left: 5px; }
+.report-history-list { display: grid; gap: 7px; margin-top: 9px; }
+.report-history-entry { display: grid; gap: 4px; padding: 9px; background: #f7f8f4; border: 1px solid #e9ede6; border-radius: 7px; }
+.report-history-entry-selected { background: #f0f5ef; border-color: #cbdacd; }
+.report-history-entry-head { display: flex; justify-content: space-between; gap: 10px; }
+.report-history-entry-head b { color: #44584a; font-size: 9px; }
+.report-history-entry-head a { color: #447151; font-size: 8px; text-decoration: none; }
+.report-history-entry small { color: #849188; font-size: 8px; }
+.report-history-entry p { margin: 1px 0; color: #765d40; font-size: 8px; }
+.report-history-entry code { color: #879389; font-size: 7px; }
+.report-correction-form { display: grid; gap: 12px; }
+.correction-warning { margin: 0; padding: 10px 12px; color: #79603f; background: #f8f3e9; border: 1px solid #eee3cd; border-radius: 8px; font-size: 9px; line-height: 1.5; }
+.correction-test-panel .panel-heading { padding-bottom: 11px; }
+.correction-test-panel .panel-heading h2 { margin: 0 0 4px; color: #34483b; font-size: 12px; }
+.correction-test-panel .panel-heading small { color: #8b978d; font-size: 8px; }
+.correction-parameters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 0 18px 16px; }
+.correction-parameter { display: grid; align-content: start; gap: 7px; padding: 10px; background: #fafbf8; border: 1px solid #e7ebe3; border-radius: 8px; }
+.correction-parameter-label { display: grid; gap: 4px; }
+.correction-parameter-label b { color: #425448; font-size: 9px; }
+.correction-parameter-label small { color: #929d94; font-size: 8px; }
+.correction-parameter input, .correction-parameter select, .correction-comment input, .correction-reason-panel textarea { width: 100%; min-width: 0; padding: 8px; color: #3c4f42; background: #fffefa; border: 1px solid #dfe5dd; border-radius: 7px; outline: none; font: inherit; font-size: 9px; }
+.correction-parameter input, .correction-parameter select { height: 34px; }
+.correction-parameter input:focus, .correction-parameter select:focus, .correction-comment input:focus, .correction-reason-panel textarea:focus { border-color: #8da897; box-shadow: 0 0 0 3px rgb(146 180 155 / 16%); }
+.correction-comment { display: grid; gap: 5px; color: #879187; font-size: 8px; }
+.correction-reason-panel { display: grid; gap: 11px; padding: 14px 18px; }
+.correction-reason-panel label { display: grid; gap: 6px; color: #66756a; font-size: 9px; font-weight: 650; }
+.correction-reason-panel textarea { resize: vertical; }
+.correction-actions { justify-content: flex-end; padding: 2px 0 12px; }
+
+@media (max-width: 760px) {
+  .report-toolbar { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .report-toolbar-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .report-version-select select { min-width: 150px; }
+}
+@media (max-width: 520px) {
+  .correction-parameters { grid-template-columns: 1fr; padding-inline: 14px; }
+  .correction-test-panel .panel-heading { padding-inline: 14px; }
+  .correction-reason-panel { padding-inline: 14px; }
+}
+
+@media print {
+  .report-toolbar-actions, .report-history-note, .report-history-panel { display: none !important; }
+}

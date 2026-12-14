@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api.js';
 import ErrorBanner from '../components/common/ErrorBanner.jsx';
 import LoadingLine from '../components/common/LoadingLine.jsx';
 import Button from '../components/common/Button.jsx';
 import ReportTestResults from '../components/reports/ReportTestResults.jsx';
+import ReportHistory from '../components/reports/ReportHistory.jsx';
 import { formatDate, formatDateTime, uiConfig } from '../config/ui.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 function patientAge(dateOfBirth, onDate) {
   if (!dateOfBirth) return '';
@@ -19,6 +21,10 @@ function patientAge(dateOfBirth, onDate) {
 
 export default function ReportPage() {
   const { orderId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedVersion = searchParams.get('version');
+  const { user } = useAuth();
+  const canCorrect = uiConfig.permissions.reportCorrect.includes(user.role);
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -27,14 +33,15 @@ export default function ReportPage() {
     setLoading(true);
     try {
       setError('');
-      const data = await api(`/reports/${orderId}`);
+      const versionQuery = requestedVersion ? `?version=${encodeURIComponent(requestedVersion)}` : '';
+      const data = await api(`/reports/${orderId}${versionQuery}`);
       setOrder(data.item);
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
       setLoading(false);
     }
-  }, [orderId]);
+  }, [orderId, requestedVersion]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -48,13 +55,22 @@ export default function ReportPage() {
     <div className="report-page">
       <div className="report-toolbar screen-only">
         <Link className="text-link" to="/orders"><ArrowLeft size={14} /> Back to orders</Link>
-        <Button onClick={() => window.print()}><Printer size={15} /> Print or save PDF</Button>
+        <div className="report-toolbar-actions">
+          {order.reportVersions?.length > 1 && <label className="report-version-select">Report history<select value={order.reportVersion} onChange={event => setSearchParams(event.target.value ? { version: event.target.value } : {})}>
+            {order.reportVersions.map(version => <option key={version.version} value={version.version}>V{version.version} · {version.kind === 'correction' ? 'Corrected' : 'Original'} · {formatDate(version.releasedAt)}</option>)}
+          </select></label>}
+          {!order.isCurrent && <Link className="button button-outline" to={`/reports/${orderId}`}>View latest</Link>}
+          {canCorrect && order.isCurrent && <Link className="button button-outline" to={`/reports/${orderId}/correct`}>Correct report</Link>}
+          <Button onClick={() => window.print()}><Printer size={15} /> Print or save PDF</Button>
+        </div>
       </div>
       <ErrorBanner>{error}</ErrorBanner>
+      {order.hashValid === false && <ErrorBanner>The stored report snapshot did not pass its integrity check. Do not distribute this version until it is reviewed.</ErrorBanner>}
+      <ReportHistory versions={order.reportVersions} currentVersion={order.latestReportVersion} selectedVersion={order.reportVersion} />
       <article className="lab-report">
         <header className="report-brand-header">
           <div><p className="eyebrow">{uiConfig.brand.descriptor.toUpperCase()}</p><h1>{uiConfig.brand.name}</h1></div>
-          <div className="report-release-stamp"><span>FINAL REPORT</span><b>{reportNumber}</b><small>Version {order.reportVersion}</small></div>
+          <div className="report-release-stamp"><span>{order.reportKind === 'correction' ? 'CORRECTED REPORT' : 'FINAL REPORT'}</span><b>{reportNumber}</b><small>Version {order.reportVersion}{order.latestReportVersion > order.reportVersion ? ` of ${order.latestReportVersion}` : ''}</small></div>
         </header>
         <section className="report-patient-summary">
           <div><span>Patient</span><b>{patient?.firstName} {patient?.lastName}</b></div>
@@ -64,6 +80,8 @@ export default function ReportPage() {
           <div><span>Registered</span><b>{formatDateTime(order.createdAt)}</b></div>
           <div><span>Report released</span><b>{formatDateTime(order.finalizedAt)}</b></div>
         </section>
+        {order.reportKind === 'correction' && <div className="report-correction-note"><b>Corrected version {order.reportVersion} · replaces version {order.basedOnVersion}</b><span>Reason: {order.correctionReason}</span></div>}
+        {!order.isCurrent && <div className="report-history-note">Historical report version. Version {order.latestReportVersion} is the current released report.</div>}
         <div className="report-order-note">This report belongs to the patient and accession shown above. Verify identity before interpretation.</div>
         {order.items.map(item => <ReportTestResults key={item._id} item={item} />)}
         <footer className="report-signature">

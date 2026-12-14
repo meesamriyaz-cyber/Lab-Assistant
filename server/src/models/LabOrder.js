@@ -96,6 +96,17 @@ const invoiceSchema = new mongoose.Schema({
   transactions: { type: [billingTransactionSchema], default: [] }
 }, { _id: false });
 
+const reportVersionSchema = new mongoose.Schema({
+  version: { type: Number, required: true, min: 1 },
+  kind: { type: String, enum: ['final', 'correction'], required: true },
+  basedOnVersion: { type: Number, min: 1, default: null },
+  reason: { type: String, trim: true, maxlength: 500, default: '' },
+  releasedAt: { type: Date, required: true },
+  releasedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  contentHash: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+  snapshot: { type: mongoose.Schema.Types.Mixed, required: true }
+}, { _id: true });
+
 const labOrderSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, default: 'main', index: true },
   orderNumber: { type: String, required: true, unique: true, index: true },
@@ -123,7 +134,8 @@ const labOrderSchema = new mongoose.Schema({
   resultUpdatedAt: { type: Date, default: null },
   finalizedAt: { type: Date, default: null },
   finalizedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-  reportVersion: { type: Number, default: 0, min: 0 }
+  reportVersion: { type: Number, default: 0, min: 0 },
+  reportVersions: { type: [reportVersionSchema], default: [] }
 }, { timestamps: true });
 
 labOrderSchema.index({ status: 1, createdAt: 1 });

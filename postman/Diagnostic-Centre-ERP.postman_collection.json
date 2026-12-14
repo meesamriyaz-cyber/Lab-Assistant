@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Kashmir Diagnostic Lab — Local API",
-    "description": "Local API workflow. Configure a test with reportable analytes first, set email/password, run Login, register a sample patient, create an order, collect/receive the specimen, enter every required result, then finalize and fetch the report.",
+    "description": "Local API workflow. Configure a test with reportable analytes first, set email/password, run Login, register a patient, create an order, receive specimens, enter all required results, finalize the report, and use the optional correction request only with reviewer access.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -408,6 +408,35 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/reports/{{orderId}}"
+          }
+        },
+        {
+          "name": "Get retained report history (version 1)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/{{orderId}}?version=1"
+          }
+        },
+        {
+          "name": "Release corrected report version (reviewer)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Corrected after verified transcription review\",\n  \"criticalCommunicationNote\": \"\",\n  \"items\": [{\n    \"itemId\": \"{{orderItemId}}\",\n    \"analytes\": [{ \"analyteId\": \"{{resultAnalyteId}}\", \"value\": \"{{resultValue}}\", \"comment\": \"\" }]\n  }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/reports/{{orderId}}/corrections"
           }
         }
       ]

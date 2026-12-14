@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import LabOrder from '../../models/LabOrder.js';
-import QualityRecord from '../../models/QualityRecord.js';
+import { getQualityHolds } from '../quality/holds.js';
+import { allRequiredResultsComplete, checkValue, valueFlag } from './validation.js';
+import { createReportSnapshot, hashReportSnapshot } from '../reports/snapshot.js';
 import { allowRoles } from '../../middleware/auth.js';
 
 const router = Router();
@@ -20,34 +22,6 @@ const criticalAckSchema = z.object({
   analyteId: z.string().min(1),
   note: z.string().trim().min(3).max(500)
 });
-
-function valueFlag(analyte, value) {
-  if (analyte.resultType !== 'numeric' || value === '') return '';
-  const number = Number(value);
-  const range = analyte.referenceRange;
-  if (!range) return '';
-  if (range.criticalLow != null && number <= range.criticalLow) return 'critical_low';
-  if (range.criticalHigh != null && number >= range.criticalHigh) return 'critical_high';
-  if (range.low != null && number < range.low) return 'low';
-  if (range.high != null && number > range.high) return 'high';
-  return '';
-}
-
-function checkValue(analyte, value) {
-  if (analyte.required && value === '') return `${analyte.name} is required.`;
-  if (value === '') return '';
-  if (analyte.resultType === 'numeric' && !Number.isFinite(Number(value))) {
-    return `${analyte.name} must be a number.`;
-  }
-  if (analyte.resultType === 'qualitative' && !analyte.options.includes(value)) {
-    return `${analyte.name} must match one of its configured options.`;
-  }
-  return '';
-}
-
-function allRequiredResultsComplete(order) {
-  return order.items.every(item => item.analytes.every(analyte => !analyte.required || analyte.value.trim() !== ''));
-}
 
 router.get('/', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
   const filter = { status: { $in: ['processing', 'awaiting_review'] } };
@@ -149,55 +123,34 @@ router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async 
     return res.status(409).json({ message: `Record critical-result communication before release: ${criticalValues.join(', ')}.` });
   }
 
-  const qualityRequirements = [];
-  for (const item of order.items) {
-    for (const analyte of item.analytes) {
-      if (analyte.qualityControlRequired && analyte.value) {
-        qualityRequirements.push({ item, analyte, enteredAt: analyte.enteredAt });
-      }
-    }
-  }
-  const qualityHolds = qualityRequirements
-    .filter(requirement => !(requirement.enteredAt instanceof Date) || !Number.isFinite(requirement.enteredAt.getTime()))
-    .map(({ item, analyte }) => `${item.code}: ${analyte.name}`);
-  const timestampedRequirements = qualityRequirements.filter(requirement =>
-    requirement.enteredAt instanceof Date && Number.isFinite(requirement.enteredAt.getTime())
-  );
-  if (timestampedRequirements.length) {
-    const earliest = new Date(Math.min(...timestampedRequirements.map(requirement => requirement.enteredAt.getTime())));
-    const latest = new Date(Math.max(...timestampedRequirements.map(requirement => requirement.enteredAt.getTime())));
-    const [testIds, testVersions] = [
-      [...new Set(timestampedRequirements.map(requirement => String(requirement.item.test)))],
-      [...new Set(timestampedRequirements.map(requirement => requirement.item.testVersion))]
-    ];
-    const controls = await QualityRecord.find({
-      branchId: order.branchId || 'main',
-      test: { $in: testIds },
-      testVersion: { $in: testVersions },
-      status: 'passed',
-      performedAt: { $lte: latest },
-      validUntil: { $gte: earliest }
-    }).select('test testVersion analyteDefinitionId performedAt validUntil');
-    for (const { item, analyte, enteredAt } of timestampedRequirements) {
-      const validControl = controls.some(control =>
-        String(control.test) === String(item.test) &&
-        control.testVersion === item.testVersion &&
-        String(control.analyteDefinitionId) === String(analyte.definitionId) &&
-        control.performedAt <= enteredAt && control.validUntil >= enteredAt
-      );
-      if (!validControl) qualityHolds.push(`${item.code}: ${analyte.name}`);
-    }
-  }
+  const qualityHolds = await getQualityHolds(order);
   if (qualityHolds.length) {
     return res.status(409).json({ message: `A passing QC record valid when these results were entered is required: ${qualityHolds.join(', ')}.` });
   }
 
-  order.status = 'completed';
-  order.reportVersion += 1;
-  order.finalizedAt = new Date();
-  order.finalizedBy = req.user.id;
-  await order.save();
-  res.json({ item: order });
+  const version = order.reportVersion + 1;
+  const releasedAt = new Date();
+  const snapshot = createReportSnapshot(order);
+  const item = await LabOrder.findOneAndUpdate({
+    _id: order._id,
+    branchId: order.branchId,
+    status: 'awaiting_review',
+    reportVersion: order.reportVersion
+  }, {
+    $set: { status: 'completed', finalizedAt: releasedAt, finalizedBy: req.user.id },
+    $inc: { reportVersion: 1 },
+    $push: { reportVersions: {
+      version,
+      kind: 'final',
+      reason: '',
+      releasedAt,
+      releasedBy: req.user.id,
+      contentHash: hashReportSnapshot(snapshot),
+      snapshot
+    } }
+  }, { new: true, runValidators: true });
+  if (!item) return res.status(409).json({ message: 'The report changed while it was being released. Reload the order.' });
+  res.json({ item });
 });
 
 export default router;

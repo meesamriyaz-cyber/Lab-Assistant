@@ -8,9 +8,9 @@ Clinical values and policies are laboratory-owned configuration. The application
 
 ## Current code status
 
-The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, manual QC observations with a configurable release hold, order invoice snapshots, and append-only payment/refund/reversal entries with receipt numbers. These are the first workflow slices, not a production deployment.
+The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, manual QC observations with a configurable release hold, order invoice snapshots, append-only payment/refund/reversal entries with receipt numbers, and immutable report snapshots with correction history and integrity hashes. These are the first workflow slices, not a production deployment.
 
-Next core work is approved QC control definitions and reviewer workflow, auditable report corrections and retained artifacts, branch-scoped authorization, and append-only audit events. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
+Next core work is approved QC control definitions and reviewer workflow, retained signed PDF artifacts, branch-scoped authorization, and general append-only audit search. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
 
 ## Module boundaries
 
@@ -73,7 +73,7 @@ All endpoints are authenticated and role-checked. List endpoints use bounded pag
 | `PATCH /api/results/:orderId` | Save draft results and append change history |
 | `POST /api/results/:orderId/finalize` | Validate QC/completeness/permissions and lock a report version |
 | `GET /api/reports/:orderId` | Fetch a finalized report snapshot for printing |
-| `POST /api/reports/:orderId/corrections` | Create an auditable amended report version |
+| `POST /api/reports/:orderId/corrections` | Create a retained, hashed, auditable report version |
 | `GET/POST /api/billing/invoices` | Create and retrieve invoices |
 | `POST /api/billing/payments` | Record payment or reversal against an invoice |
 | `GET/POST /api/quality/records` | Record and review internal QC |

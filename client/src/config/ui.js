@@ -69,6 +69,7 @@ export const uiConfig = {
     resultEnter: resultRoles,
     resultFinalize: ['owner', 'admin', 'doctor'],
     reportRead: ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor'],
+    reportCorrect: ['owner', 'admin', 'doctor'],
     qualityManage: ['owner', 'admin', 'lab_technician'],
     qualityRead: ['owner', 'admin', 'lab_technician', 'doctor'],
     billingRead: ['owner', 'admin', 'receptionist', 'cashier'],
