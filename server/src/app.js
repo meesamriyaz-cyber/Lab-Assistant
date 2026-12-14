@@ -14,6 +14,7 @@ import staffRoutes from './modules/staff/routes.js';
 import resultRoutes from './modules/results/routes.js';
 import reportRoutes from './modules/reports/routes.js';
 import qualityRoutes from './modules/quality/routes.js';
+import billingRoutes from './modules/billing/routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -31,6 +32,7 @@ app.use('/api/orders', authenticate, orderRoutes);
 app.use('/api/results', authenticate, resultRoutes);
 app.use('/api/reports', authenticate, reportRoutes);
 app.use('/api/quality', authenticate, qualityRoutes);
+app.use('/api/billing', authenticate, billingRoutes);
 app.use('/api/dashboard', authenticate, dashboardRoutes);
 app.use('/api/staff', authenticate, staffRoutes);
 

@@ -1,6 +1,6 @@
 # Kashmir Diagnostic Lab ERP starter
 
-A modular monolith starter for Kashmir Diagnostic Lab. The first core workflow includes staff sign-in, role checks, patient registration, configurable tests and reportable parameters, order snapshots, specimen tracking, result entry, reviewer sign-off, basic quality-control records, and a print-ready report. Billing, inventory, and integrations remain separate planned feature areas.
+A modular monolith starter for Kashmir Diagnostic Lab. The first core workflow includes staff sign-in, role checks, patient registration, configurable tests and reportable parameters, order snapshots, specimen tracking, result entry, reviewer sign-off, basic quality-control records, order invoices, payment receipts, refund/reversal events, and print-ready patient reports. Inventory and integrations remain separate planned feature areas.
 
 ## Stack
 
@@ -74,7 +74,12 @@ All routes except health and login require `Authorization: Bearer <token>`.
 | GET, POST | `/api/staff` | List staff and create accounts (owner/admin) |
 | PATCH | `/api/staff/:id/status` | Activate/deactivate a staff account |
 | GET, POST | `/api/quality/records` | Review quality-control records and record an observation |
+| GET | `/api/billing/invoices` | List order invoices with bounded pagination |
+| GET | `/api/billing/invoices/:orderId` | Read an invoice and its immutable transaction ledger |
+| POST | `/api/billing/invoices/:orderId/payments` | Record a payment and issue a receipt |
+| POST | `/api/billing/invoices/:orderId/refunds` | Record a refund against a payment receipt |
+| POST | `/api/billing/invoices/:orderId/reversals` | Owner/admin receipt reversal |
 
 ## Important scope note
 
-This remains development software and is not ready for live patient data. It captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, records manual QC observations, applies a QC release hold when configured, and provides browser print/PDF output. QC expected limits are entered with each observation in this starter; an approved control-material/limit catalog and supervisor approval workflow are still needed before relying on QC holds in production. It does not yet include report correction workflows, persisted signed PDF artifacts, complete billing, inventory, instrument integrations, or the operational security and compliance reviews required for production. Test methods, reference intervals, critical limits, QC control definitions, and report authorization must be supplied and approved by the laboratory.
+This remains development software and is not ready for live patient data. It captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, records manual QC observations, applies a QC release hold when configured, stores order invoices and append-only payment/refund/reversal entries, and provides browser print/PDF output. QC expected limits are entered with each observation in this starter; an approved control-material/limit catalog and supervisor approval workflow are still needed before relying on QC holds in production. It does not yet include report correction workflows, persisted signed PDF artifacts, inventory, instrument integrations, centre/branch administration, comprehensive audit events, or the operational security and compliance reviews required for production. Test methods, reference intervals, critical limits, QC control definitions, tax policy, and report authorization must be supplied and approved by the laboratory.

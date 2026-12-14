@@ -66,6 +66,36 @@ const orderItemSchema = new mongoose.Schema({
   analytes: { type: [analyteResultSchema], default: [] }
 });
 
+const invoiceLineSchema = new mongoose.Schema({
+  code: { type: String, required: true, trim: true, maxlength: 30 },
+  name: { type: String, required: true, trim: true, maxlength: 160 },
+  amount: { type: Number, required: true, min: 0 }
+}, { _id: false });
+
+const billingTransactionSchema = new mongoose.Schema({
+  type: { type: String, enum: ['payment', 'refund', 'reversal'], required: true },
+  receiptNumber: { type: String, required: true, trim: true, maxlength: 100 },
+  amount: { type: Number, required: true, min: 0.01 },
+  method: { type: String, enum: ['cash', 'card', 'upi', 'bank_transfer', 'other'], required: true },
+  reference: { type: String, trim: true, maxlength: 120, default: '' },
+  note: { type: String, trim: true, maxlength: 500, default: '' },
+  againstTransaction: { type: mongoose.Schema.Types.ObjectId, default: null },
+  recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  recordedAt: { type: Date, required: true, default: Date.now }
+}, { _id: true });
+
+const invoiceSchema = new mongoose.Schema({
+  invoiceNumber: { type: String, required: true, trim: true, maxlength: 120 },
+  status: { type: String, enum: ['unpaid', 'partial', 'paid', 'void'], required: true, default: 'unpaid' },
+  issuedAt: { type: Date, required: true, default: Date.now },
+  lines: { type: [invoiceLineSchema], default: [] },
+  totalAmount: { type: Number, required: true, min: 0 },
+  paidAmount: { type: Number, required: true, min: 0, default: 0 },
+  refundedAmount: { type: Number, required: true, min: 0, default: 0 },
+  balanceDue: { type: Number, required: true, min: 0, default: 0 },
+  transactions: { type: [billingTransactionSchema], default: [] }
+}, { _id: false });
+
 const labOrderSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, default: 'main', index: true },
   orderNumber: { type: String, required: true, unique: true, index: true },
@@ -80,6 +110,7 @@ const labOrderSchema = new mongoose.Schema({
   },
   items: { type: [orderItemSchema], validate: v => v.length > 0 },
   totalAmount: { type: Number, required: true, min: 0 },
+  billing: { type: invoiceSchema, default: undefined },
   status: {
     type: String,
     enum: ['registered', 'collected', 'processing', 'awaiting_review', 'completed', 'cancelled'],

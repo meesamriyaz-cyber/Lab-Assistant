@@ -54,6 +54,18 @@
     {
       "key": "resultValue",
       "value": "1"
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "paymentAmount",
+      "value": "1.00"
+    },
+    {
+      "key": "refundAmount",
+      "value": "0.01"
     }
   ],
   "item": [
@@ -408,6 +420,116 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/quality/records"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Billing",
+      "item": [
+        {
+          "name": "List invoices",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/billing/invoices"
+          }
+        },
+        {
+          "name": "Get invoice and latest payment ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const payments = body.item?.billing?.transactions?.filter(item => item.type === 'payment') || [];",
+                  "if (payments.length) pm.collectionVariables.set('paymentId', payments[payments.length - 1]._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/billing/invoices/{{orderId}}"
+          }
+        },
+        {
+          "name": "Record payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.transaction?._id) pm.collectionVariables.set('paymentId', body.transaction._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": {{paymentAmount}},\n  \"method\": \"cash\",\n  \"reference\": \"POSTMAN-RECEIPT\",\n  \"note\": \"Sample payment\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/billing/invoices/{{orderId}}/payments"
+          }
+        },
+        {
+          "name": "Record refund against payment ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"amount\": {{refundAmount}},\n  \"method\": \"cash\",\n  \"reference\": \"POSTMAN-REFUND\",\n  \"reason\": \"Sample refund\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/billing/invoices/{{orderId}}/refunds"
+          }
+        },
+        {
+          "name": "Reverse payment receipt (owner/admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{paymentId}}\",\n  \"reason\": \"Sample receipt reversal\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/billing/invoices/{{orderId}}/reversals"
           }
         }
       ]

@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   FlaskConical,
   LayoutDashboard,
+  ReceiptText,
   ShieldCheck,
   UsersRound
 } from 'lucide-react';
@@ -31,6 +32,7 @@ export const uiConfig = {
     { to: '/orders', label: 'Lab orders', icon: ClipboardList },
     { to: '/results', label: 'Result workbench', icon: ClipboardCheck, roles: ['owner', 'admin', 'lab_technician', 'doctor'] },
     { to: '/quality', label: 'Quality control', icon: BadgeCheck, roles: ['owner', 'admin', 'lab_technician', 'doctor'] },
+    { to: '/billing', label: 'Billing', icon: ReceiptText, roles: ['owner', 'admin', 'receptionist', 'cashier'] },
     { to: '/tests', label: 'Test catalog', icon: FlaskConical },
     { to: '/team', label: 'Team access', icon: ShieldCheck, roles: administratorRoles }
   ],
@@ -45,6 +47,10 @@ export const uiConfig = {
     completed: { label: 'Completed', tone: 'green' },
     passed: { label: 'Passed', tone: 'green' },
     failed: { label: 'Failed', tone: 'red' },
+    unpaid: { label: 'Unpaid', tone: 'sand' },
+    partial: { label: 'Part paid', tone: 'blue' },
+    paid: { label: 'Paid', tone: 'green' },
+    void: { label: 'Void', tone: 'red' },
     cancelled: { label: 'Cancelled', tone: 'red' }
   },
   roles: {
@@ -65,6 +71,9 @@ export const uiConfig = {
     reportRead: ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor'],
     qualityManage: ['owner', 'admin', 'lab_technician'],
     qualityRead: ['owner', 'admin', 'lab_technician', 'doctor'],
+    billingRead: ['owner', 'admin', 'receptionist', 'cashier'],
+    billingManage: ['owner', 'admin', 'cashier'],
+    billingReverse: ['owner', 'admin'],
     teamManage: administratorRoles
   }
 };
@@ -73,7 +82,7 @@ export function formatCurrency(value) {
   return new Intl.NumberFormat(uiConfig.locale, {
     style: 'currency',
     currency: uiConfig.currency,
-    maximumFractionDigits: 0
+    maximumFractionDigits: 2
   }).format(Number(value || 0));
 }
 

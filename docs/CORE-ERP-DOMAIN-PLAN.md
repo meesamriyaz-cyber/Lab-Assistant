@@ -8,9 +8,9 @@ Clinical values and policies are laboratory-owned configuration. The application
 
 ## Current code status
 
-The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, and manual QC observations with a configurable release hold. These are the first workflow slice, not a production deployment.
+The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, manual QC observations with a configurable release hold, order invoice snapshots, and append-only payment/refund/reversal entries with receipt numbers. These are the first workflow slices, not a production deployment.
 
-Next core work is approved QC control definitions and reviewer workflow, invoice/payment/receipt handling, auditable report corrections and retained artifacts, branch-scoped authorization, and append-only audit events. Production rollout also requires lab-approved catalog data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
+Next core work is approved QC control definitions and reviewer workflow, auditable report corrections and retained artifacts, branch-scoped authorization, and append-only audit events. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
 
 ## Module boundaries
 
@@ -84,7 +84,7 @@ All endpoints are authenticated and role-checked. List endpoints use bounded pag
 1. **Catalog foundation:** analyte/result types, specimen requirements, range editor, test versioning, and order snapshots.
 2. **Accession and specimen workflow:** branch/date counters, barcode labels, collection/receipt/rejection, and clear worklists.
 3. **Result entry and quality:** draft values, type/range validation, QC records/holds, reviewer sign-off, critical-value acknowledgement, and locked versions.
-4. **Report and billing:** A4 report/PDF, correction history, invoices, receipts, balances, and reversals.
+4. **Report and billing:** A4 report/PDF, correction history, retained report artifacts, invoice/receipt print layouts, and financial reconciliation.
 5. **Production pilot:** role matrix review, backup/restore rehearsal, concurrency and permission checks, printer trials, operational monitoring, staff training, and a controlled rollout.
 6. **Optional modules:** analyzer integrations, purchasing and advanced stock, home collection, referral partners, patient portal, SMS/WhatsApp, multi-branch controls, and advanced analytics.
 

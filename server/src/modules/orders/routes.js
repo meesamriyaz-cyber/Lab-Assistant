@@ -53,6 +53,7 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
   }
   const createdAt = new Date();
   const items = orderedTests.map(test => snapshotTest(test, patient, createdAt));
+  const totalAmount = Math.round(items.reduce((sum, item) => sum + item.price, 0) * 100) / 100;
   const branchId = req.user.branchId || 'main';
   const branchCode = process.env.CENTRE_CODE || 'KDL';
   const orderNumber = await nextOrderNumber(branchCode, branchId, createdAt);
@@ -71,6 +72,17 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
     },
     items,
     totalAmount: items.reduce((sum, item) => sum + item.price, 0),
+    billing: {
+      invoiceNumber: `INV-${orderNumber}`,
+      status: totalAmount === 0 ? 'paid' : 'unpaid',
+      issuedAt: createdAt,
+      lines: items.map(item => ({ code: item.code, name: item.name, amount: item.price })),
+      totalAmount,
+      paidAmount: 0,
+      refundedAmount: 0,
+      balanceDue: totalAmount
+    },
+    paymentStatus: totalAmount === 0 ? 'paid' : 'unpaid',
     notes: parsed.data.notes,
     createdBy: req.user.id
   });
@@ -97,6 +109,24 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
   }
   if (parsed.data.status === 'cancelled' && order.items.some(item => item.analytes.some(analyte => analyte.value))) {
     return res.status(409).json({ message: 'An order with entered results cannot be cancelled. Use the correction workflow.' });
+  }
+  if (parsed.data.status === 'cancelled' && (order.billing?.paidAmount || 0) > (order.billing?.refundedAmount || 0)) {
+    return res.status(409).json({ message: 'Record a refund or receipt reversal before cancelling an order with collected payment.' });
+  }
+  if (parsed.data.status === 'cancelled') {
+    const filter = { _id: order._id, status: order.status };
+    const set = { status: 'cancelled' };
+    if (order.billing) {
+      filter['billing.balanceDue'] = order.billing.balanceDue;
+      filter['billing.paidAmount'] = order.billing.paidAmount;
+      filter['billing.refundedAmount'] = order.billing.refundedAmount;
+      set['billing.status'] = 'void';
+      set['billing.balanceDue'] = 0;
+    }
+    const updated = await LabOrder.findOneAndUpdate(filter, { $set: set }, { new: true });
+    if (!updated) return res.status(409).json({ message: 'The order or invoice changed. Reload it before cancelling.' });
+    await updated.populate('patient', 'patientCode firstName lastName phone');
+    return res.json({ item: updated });
   }
   if (parsed.data.status === 'collected') {
     for (const item of order.items) {

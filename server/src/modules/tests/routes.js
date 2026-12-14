@@ -64,7 +64,10 @@ const testSchema = z.object({
   patientPreparation: z.string().trim().max(500).optional().default(''),
   method: z.string().trim().max(120).optional().default(''),
   turnaroundHours: z.coerce.number().min(0).max(8760).default(24),
-  price: z.coerce.number().min(0),
+  price: z.coerce.number().min(0).max(10000000).refine(value =>
+    Math.abs(value * 100 - Math.round(value * 100)) < 0.000001,
+    'Use no more than two decimal places.'
+  ),
   analytes: z.array(analyteSchema).max(40).default([]),
   isActive: z.boolean().optional()
 }).superRefine((test, context) => {
