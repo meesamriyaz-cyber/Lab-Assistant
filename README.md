@@ -1,6 +1,6 @@
 # Kashmir Diagnostic Lab ERP starter
 
-A modular monolith starter for Kashmir Diagnostic Lab. The first slice includes staff sign-in, role checks, patient registration, a test catalog, lab-order tracking, and team access management. It is a foundation for adding billing, appointments, sample workflow, inventory, reporting, and integrations as separate feature areas.
+A modular monolith starter for Kashmir Diagnostic Lab. The first core workflow includes staff sign-in, role checks, patient registration, configurable tests and reportable parameters, order snapshots, specimen tracking, result entry, reviewer sign-off, basic quality-control records, and a print-ready report. Billing, inventory, and integrations remain separate planned feature areas.
 
 ## Stack
 
@@ -18,7 +18,7 @@ Requirements: Node.js 24 or newer, npm, and Docker (or a MongoDB instance).
 1. Copy `.env.example` to `.env` and replace `JWT_SECRET` and the seed password.
 2. Start MongoDB with `docker compose up -d mongo` (skip if you already have MongoDB).
 3. Install packages with `npm install`.
-4. Create the first administrator and starter test catalog with `npm run seed`.
+4. Create the first administrator and starter catalog with `npm run seed`. Add each test's reportable parameters and lab-approved intervals from the Test catalog before ordering it.
 5. Start the API and client with `npm run dev`.
 6. Open `http://localhost:5173` and sign in with the email/password from `.env`.
 
@@ -46,6 +46,8 @@ server/src/
 
 Each business area lives under `server/src/modules/<area>`; add its schema in `models/`, mount its router in `app.js`, and add its page under `client/src/pages/` as the ERP grows.
 
+The product boundary, module ownership, records, workflow rules, API outline, and delivery phases are documented in [`docs/CORE-ERP-DOMAIN-PLAN.md`](docs/CORE-ERP-DOMAIN-PLAN.md).
+
 Update the firm name, navigation, labels, locale, currency, and status names in `client/src/config/ui.js`. Update the shared color and typography tokens in `client/src/styles/tokens.css`. Route pages, feature components, and the 3D scene are split into separate files.
 
 ## Initial API
@@ -58,13 +60,21 @@ All routes except health and login require `Authorization: Bearer <token>`.
 | POST | `/api/auth/login` | Staff sign-in |
 | GET | `/api/auth/me` | Current staff profile |
 | GET, POST | `/api/patients` | Search/list and register patients |
-| GET, POST | `/api/tests` | List catalog; administrators can add tests |
+| GET, POST | `/api/tests` | List catalog; administrators can add tests with result parameters and QC requirements |
+| PATCH | `/api/tests/:id` | Version and update a test definition |
 | GET, POST | `/api/orders` | List and create lab orders |
-| PATCH | `/api/orders/:id/status` | Advance an order's workflow status |
+| PATCH | `/api/orders/:id/status` | Advance order collection/processing status |
+| PATCH | `/api/orders/:id/items/:itemId/specimen` | Record collection, receipt, rejection, or recollection |
+| GET | `/api/results` | Read the result work queue |
+| GET, PATCH | `/api/results/:orderId` | Read and save draft results |
+| POST | `/api/results/:orderId/finalize` | Complete required results and release a report version |
+| POST | `/api/results/:orderId/critical-ack` | Record critical-result communication |
+| GET | `/api/reports/:orderId` | Read a finalized report for print or PDF |
 | GET | `/api/dashboard/summary` | Core operational counts |
 | GET, POST | `/api/staff` | List staff and create accounts (owner/admin) |
 | PATCH | `/api/staff/:id/status` | Activate/deactivate a staff account |
+| GET, POST | `/api/quality/records` | Review quality-control records and record an observation |
 
 ## Important scope note
 
-This is development boilerplate, not a production-ready clinical or financial system. Before storing real patient data, add and review your jurisdiction's privacy controls, audit trail, backups and restore process, access/session policy, encryption, retention rules, and operational security. The starter intentionally does not implement diagnostic result entry, report signing, analyzer interfaces, claims, or accounting.
+This remains development software and is not ready for live patient data. It captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, records manual QC observations, applies a QC release hold when configured, and provides browser print/PDF output. QC expected limits are entered with each observation in this starter; an approved control-material/limit catalog and supervisor approval workflow are still needed before relying on QC holds in production. It does not yet include report correction workflows, persisted signed PDF artifacts, complete billing, inventory, instrument integrations, or the operational security and compliance reviews required for production. Test methods, reference intervals, critical limits, QC control definitions, and report authorization must be supplied and approved by the laboratory.

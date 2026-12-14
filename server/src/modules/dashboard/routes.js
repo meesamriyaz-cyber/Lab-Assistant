@@ -11,7 +11,7 @@ router.get('/summary', async (req, res) => {
   const [patients, tests, activeOrders, todayOrders, recentOrders] = await Promise.all([
     Patient.countDocuments(),
     Test.countDocuments({ isActive: true }),
-    LabOrder.countDocuments({ status: { $in: ['registered', 'collected', 'processing'] } }),
+    LabOrder.countDocuments({ status: { $in: ['registered', 'collected', 'processing', 'awaiting_review'] } }),
     LabOrder.countDocuments({ createdAt: { $gte: today } }),
     LabOrder.find().populate('patient', 'firstName lastName patientCode')
       .sort({ createdAt: -1 }).limit(6).select('orderNumber status totalAmount createdAt patient')

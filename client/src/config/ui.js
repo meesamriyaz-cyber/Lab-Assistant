@@ -1,5 +1,7 @@
 import {
   ClipboardList,
+  ClipboardCheck,
+  BadgeCheck,
   FlaskConical,
   LayoutDashboard,
   ShieldCheck,
@@ -7,6 +9,7 @@ import {
 } from 'lucide-react';
 
 const administratorRoles = ['owner', 'admin'];
+const resultRoles = ['owner', 'admin', 'lab_technician', 'doctor'];
 
 export const uiConfig = {
   brand: {
@@ -26,14 +29,22 @@ export const uiConfig = {
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/patients', label: 'Patients', icon: UsersRound },
     { to: '/orders', label: 'Lab orders', icon: ClipboardList },
+    { to: '/results', label: 'Result workbench', icon: ClipboardCheck, roles: ['owner', 'admin', 'lab_technician', 'doctor'] },
+    { to: '/quality', label: 'Quality control', icon: BadgeCheck, roles: ['owner', 'admin', 'lab_technician', 'doctor'] },
     { to: '/tests', label: 'Test catalog', icon: FlaskConical },
     { to: '/team', label: 'Team access', icon: ShieldCheck, roles: administratorRoles }
   ],
   orderStatuses: {
+    pending: { label: 'Pending', tone: 'sand' },
     registered: { label: 'Registered', tone: 'sand' },
     collected: { label: 'Collected', tone: 'blue' },
+    received: { label: 'Received', tone: 'blue' },
+    rejected: { label: 'Rejected', tone: 'red' },
     processing: { label: 'Processing', tone: 'violet' },
+    awaiting_review: { label: 'Awaiting review', tone: 'sand' },
     completed: { label: 'Completed', tone: 'green' },
+    passed: { label: 'Passed', tone: 'green' },
+    failed: { label: 'Failed', tone: 'red' },
     cancelled: { label: 'Cancelled', tone: 'red' }
   },
   roles: {
@@ -49,6 +60,11 @@ export const uiConfig = {
     orderCreate: ['owner', 'admin', 'receptionist', 'doctor'],
     orderStatus: ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor'],
     testManage: ['owner', 'admin'],
+    resultEnter: resultRoles,
+    resultFinalize: ['owner', 'admin', 'doctor'],
+    reportRead: ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor'],
+    qualityManage: ['owner', 'admin', 'lab_technician'],
+    qualityRead: ['owner', 'admin', 'lab_technician', 'doctor'],
     teamManage: administratorRoles
   }
 };

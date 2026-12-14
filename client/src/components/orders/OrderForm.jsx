@@ -20,8 +20,8 @@ export default function OrderForm({ patients, tests, onSubmit, onCancel, busy = 
           <div className="test-options">
             {tests.map(test => (
               <label className="test-option" key={test._id}>
-                <input type="checkbox" name="testIds" value={test._id} />
-                <span><b>{test.name}</b><small>{test.code} · {test.department}</small></span>
+                <input type="checkbox" name="testIds" value={test._id} disabled={!test.analytes?.length} />
+                <span><b>{test.name}</b><small>{test.code} · {test.department}{test.analytes?.length ? ` · ${test.analytes.length} parameters` : ' · Configure parameters first'}</small></span>
                 <strong>{formatCurrency(test.price)}</strong>
               </label>
             ))}
@@ -31,7 +31,7 @@ export default function OrderForm({ patients, tests, onSubmit, onCancel, busy = 
       <label>Order notes<input name="notes" maxLength="1000" placeholder="Optional collection or handling notes" /></label>
       <div className="form-actions">
         <Button type="button" variant="quiet" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" busy={busy} disabled={!patients.length || !tests.length}>Create order</Button>
+        <Button type="submit" busy={busy} disabled={!patients.length || !tests.some(test => test.analytes?.length)}>Create order</Button>
       </div>
     </form>
   );

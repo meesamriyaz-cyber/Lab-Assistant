@@ -11,6 +11,9 @@ import testRoutes from './modules/tests/routes.js';
 import orderRoutes from './modules/orders/routes.js';
 import dashboardRoutes from './modules/dashboard/routes.js';
 import staffRoutes from './modules/staff/routes.js';
+import resultRoutes from './modules/results/routes.js';
+import reportRoutes from './modules/reports/routes.js';
+import qualityRoutes from './modules/quality/routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -25,6 +28,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/patients', authenticate, patientRoutes);
 app.use('/api/tests', authenticate, testRoutes);
 app.use('/api/orders', authenticate, orderRoutes);
+app.use('/api/results', authenticate, resultRoutes);
+app.use('/api/reports', authenticate, reportRoutes);
+app.use('/api/quality', authenticate, qualityRoutes);
 app.use('/api/dashboard', authenticate, dashboardRoutes);
 app.use('/api/staff', authenticate, staffRoutes);
 

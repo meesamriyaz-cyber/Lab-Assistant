@@ -1,26 +1,101 @@
 import mongoose from 'mongoose';
 
-const orderItemSchema = new mongoose.Schema({
-  test: { type: mongoose.Schema.Types.ObjectId, ref: 'Test', required: true },
-  code: { type: String, required: true },
-  name: { type: String, required: true },
-  price: { type: Number, required: true, min: 0 }
+const resultHistorySchema = new mongoose.Schema({
+  value: { type: String, maxlength: 5000 },
+  comment: { type: String, maxlength: 1000 },
+  flag: { type: String, maxlength: 30 },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  changedAt: { type: Date, required: true, default: Date.now }
 }, { _id: false });
 
+const specimenEventSchema = new mongoose.Schema({
+  status: { type: String, enum: ['collected', 'received', 'rejected', 'recollected'], required: true },
+  note: { type: String, trim: true, maxlength: 500, default: '' },
+  changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  changedAt: { type: Date, required: true, default: Date.now }
+}, { _id: false });
+
+const analyteResultSchema = new mongoose.Schema({
+  definitionId: { type: mongoose.Schema.Types.ObjectId },
+  code: { type: String, trim: true, uppercase: true, maxlength: 30 },
+  name: { type: String, required: true, trim: true, maxlength: 120 },
+  resultType: { type: String, enum: ['numeric', 'text', 'qualitative'], default: 'numeric' },
+  unit: { type: String, trim: true, maxlength: 40, default: '' },
+  precision: { type: Number, min: 0, max: 6, default: 2 },
+  options: [{ type: String, trim: true, maxlength: 80 }],
+  qualityControlRequired: { type: Boolean, default: false },
+  qualityValidityHours: { type: Number, min: 1, max: 168, default: 24 },
+  required: { type: Boolean, default: true },
+  displayOrder: { type: Number, min: 0, default: 0 },
+  referenceRange: { type: mongoose.Schema.Types.Mixed, default: null },
+  value: { type: String, trim: true, maxlength: 5000, default: '' },
+  comment: { type: String, trim: true, maxlength: 1000, default: '' },
+  flag: { type: String, enum: ['', 'low', 'high', 'critical_low', 'critical_high'], default: '' },
+  enteredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  enteredAt: { type: Date, default: null },
+  criticalAcknowledgedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  criticalAcknowledgedAt: { type: Date, default: null },
+  criticalContactNote: { type: String, trim: true, maxlength: 500, default: '' },
+  history: { type: [resultHistorySchema], default: [] }
+}, { _id: true });
+
+const orderItemSchema = new mongoose.Schema({
+  test: { type: mongoose.Schema.Types.ObjectId, ref: 'Test', required: true },
+  testVersion: { type: Number, required: true, default: 1 },
+  code: { type: String, required: true },
+  name: { type: String, required: true },
+  department: { type: String, default: '' },
+  method: { type: String, default: '' },
+  sampleType: { type: String, required: true, default: '' },
+  container: { type: String, default: '' },
+  minimumVolume: { type: String, default: '' },
+  barcode: { type: String, trim: true, maxlength: 100 },
+  collectionInstructions: { type: String, default: '' },
+  patientPreparation: { type: String, default: '' },
+  turnaroundHours: { type: Number, min: 0, default: 24 },
+  price: { type: Number, required: true, min: 0 },
+  specimenStatus: {
+    type: String,
+    enum: ['pending', 'collected', 'received', 'rejected'],
+    default: 'pending'
+  },
+  specimenStatusChangedAt: { type: Date, default: null },
+  specimenStatusChangedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  specimenNote: { type: String, trim: true, maxlength: 500, default: '' },
+  specimenEvents: { type: [specimenEventSchema], default: [] },
+  analytes: { type: [analyteResultSchema], default: [] }
+});
+
 const labOrderSchema = new mongoose.Schema({
+  branchId: { type: String, required: true, trim: true, default: 'main', index: true },
   orderNumber: { type: String, required: true, unique: true, index: true },
   patient: { type: mongoose.Schema.Types.ObjectId, ref: 'Patient', required: true, index: true },
+  patientSnapshot: {
+    patientCode: { type: String, required: true },
+    firstName: { type: String, required: true },
+    lastName: { type: String, required: true },
+    dateOfBirth: { type: Date, default: null },
+    sex: { type: String, default: 'unspecified' },
+    phone: { type: String, default: '' }
+  },
   items: { type: [orderItemSchema], validate: v => v.length > 0 },
   totalAmount: { type: Number, required: true, min: 0 },
   status: {
     type: String,
-    enum: ['registered', 'collected', 'processing', 'completed', 'cancelled'],
+    enum: ['registered', 'collected', 'processing', 'awaiting_review', 'completed', 'cancelled'],
     default: 'registered',
     index: true
   },
   paymentStatus: { type: String, enum: ['unpaid', 'partial', 'paid'], default: 'unpaid' },
   notes: { type: String, trim: true, maxlength: 1000 },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  resultUpdatedAt: { type: Date, default: null },
+  finalizedAt: { type: Date, default: null },
+  finalizedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  reportVersion: { type: Number, default: 0, min: 0 }
 }, { timestamps: true });
+
+labOrderSchema.index({ status: 1, createdAt: 1 });
+labOrderSchema.index({ patient: 1, createdAt: -1 });
 
 export default mongoose.model('LabOrder', labOrderSchema);

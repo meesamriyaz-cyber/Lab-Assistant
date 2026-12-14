@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import LabOrder from '../../models/LabOrder.js';
 import Patient from '../../models/Patient.js';
 import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { nextOrderNumber } from './numbering.js';
+import { snapshotTest } from './snapshots.js';
 
 const router = Router();
 const createSchema = z.object({
@@ -13,7 +14,11 @@ const createSchema = z.object({
   notes: z.string().trim().max(1000).optional()
 });
 const statusSchema = z.object({
-  status: z.enum(['registered', 'collected', 'processing', 'completed', 'cancelled'])
+  status: z.enum(['collected', 'processing', 'cancelled'])
+});
+const specimenSchema = z.object({
+  status: z.enum(['collected', 'received', 'rejected']),
+  note: z.string().trim().max(500).optional().default('')
 });
 
 router.get('/', async (req, res) => {
@@ -38,10 +43,32 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
   if (tests.length !== new Set(parsed.data.testIds).size) {
     return res.status(400).json({ message: 'One or more selected tests are unavailable.' });
   }
-  const items = tests.map(test => ({ test: test.id, code: test.code, name: test.name, price: test.price }));
+  const testById = new Map(tests.map(test => [test.id, test]));
+  const orderedTests = parsed.data.testIds.map(id => testById.get(id));
+  const unconfigured = orderedTests.filter(test => !test.analytes?.length);
+  if (unconfigured.length) {
+    return res.status(409).json({
+      message: `Configure reportable parameters before ordering: ${unconfigured.map(test => test.code).join(', ')}.`
+    });
+  }
+  const createdAt = new Date();
+  const items = orderedTests.map(test => snapshotTest(test, patient, createdAt));
+  const branchId = req.user.branchId || 'main';
+  const branchCode = process.env.CENTRE_CODE || 'KDL';
+  const orderNumber = await nextOrderNumber(branchCode, branchId, createdAt);
+  items.forEach((item, index) => { item.barcode = `${orderNumber}-${String(index + 1).padStart(2, '0')}`; });
   const order = await LabOrder.create({
-    orderNumber: `ORD-${new Date().getFullYear()}-${randomBytes(3).toString('hex').toUpperCase()}`,
+    branchId,
+    orderNumber,
     patient: patient.id,
+    patientSnapshot: {
+      patientCode: patient.patientCode,
+      firstName: patient.firstName,
+      lastName: patient.lastName,
+      dateOfBirth: patient.dateOfBirth || null,
+      sex: patient.sex || 'unspecified',
+      phone: patient.phone || ''
+    },
     items,
     totalAmount: items.reduce((sum, item) => sum + item.price, 0),
     notes: parsed.data.notes,
@@ -60,14 +87,74 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
   const allowedNext = {
     registered: ['collected', 'cancelled'],
     collected: ['processing', 'cancelled'],
-    processing: ['completed', 'cancelled'],
+    processing: [],
+    awaiting_review: [],
     completed: [],
     cancelled: []
   };
   if (parsed.data.status !== order.status && !allowedNext[order.status].includes(parsed.data.status)) {
     return res.status(409).json({ message: `Cannot move an order from ${order.status} to ${parsed.data.status}.` });
   }
+  if (parsed.data.status === 'cancelled' && order.items.some(item => item.analytes.some(analyte => analyte.value))) {
+    return res.status(409).json({ message: 'An order with entered results cannot be cancelled. Use the correction workflow.' });
+  }
+  if (parsed.data.status === 'collected') {
+    for (const item of order.items) {
+      if (item.specimenStatus !== 'collected') {
+        item.specimenStatus = 'collected';
+        item.specimenStatusChangedAt = new Date();
+        item.specimenStatusChangedBy = req.user.id;
+        item.specimenEvents.push({ status: 'collected', changedBy: req.user.id });
+      }
+    }
+  }
+  if (parsed.data.status === 'processing') {
+    const rejected = order.items.filter(item => item.specimenStatus === 'rejected');
+    if (rejected.length) return res.status(409).json({ message: 'Rejected specimens must be recollected before processing.' });
+    for (const item of order.items) {
+      if (item.specimenStatus === 'collected') {
+        item.specimenStatus = 'received';
+        item.specimenStatusChangedAt = new Date();
+        item.specimenStatusChangedBy = req.user.id;
+        item.specimenEvents.push({ status: 'received', changedBy: req.user.id });
+      }
+    }
+  }
   order.status = parsed.data.status;
+  await order.save();
+  await order.populate('patient', 'patientCode firstName lastName phone');
+  res.json({ item: order });
+});
+
+router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'receptionist', 'lab_technician'), async (req, res) => {
+  const parsed = specimenSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: 'Choose a valid specimen status.' });
+  if (parsed.data.status === 'rejected' && !parsed.data.note) {
+    return res.status(400).json({ message: 'Enter a rejection reason.' });
+  }
+  const order = await LabOrder.findById(req.params.id);
+  if (!order) return res.status(404).json({ message: 'Order not found.' });
+  if (['completed', 'cancelled'].includes(order.status)) return res.status(409).json({ message: 'This order is locked.' });
+  const item = order.items.id(req.params.itemId);
+  if (!item) return res.status(404).json({ message: 'Order test not found.' });
+  const allowed = {
+    pending: ['collected', 'rejected'],
+    collected: ['received', 'rejected'],
+    received: [],
+    rejected: ['collected']
+  };
+  const nextStatus = parsed.data.status;
+  if (!allowed[item.specimenStatus]?.includes(nextStatus)) {
+    return res.status(409).json({ message: `Cannot move a specimen from ${item.specimenStatus} to ${nextStatus}.` });
+  }
+  const eventStatus = item.specimenStatus === 'rejected' && nextStatus === 'collected' ? 'recollected' : nextStatus;
+  item.specimenStatus = nextStatus;
+  item.specimenStatusChangedAt = new Date();
+  item.specimenStatusChangedBy = req.user.id;
+  item.specimenNote = parsed.data.note;
+  item.specimenEvents.push({ status: eventStatus, note: parsed.data.note, changedBy: req.user.id });
+  if (nextStatus === 'received') order.status = 'processing';
+  else if (['registered', 'collected'].includes(order.status)) order.status = 'collected';
   await order.save();
   await order.populate('patient', 'patientCode firstName lastName phone');
   res.json({ item: order });

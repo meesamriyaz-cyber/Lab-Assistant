@@ -21,6 +21,8 @@ export default function OrdersPage() {
   const { user } = useAuth();
   const canCreate = uiConfig.permissions.orderCreate.includes(user.role);
   const canUpdate = uiConfig.permissions.orderStatus.includes(user.role);
+  const canEnterResults = uiConfig.permissions.resultEnter.includes(user.role);
+  const canReadReports = uiConfig.permissions.reportRead.includes(user.role);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,13 +73,24 @@ export default function OrdersPage() {
     }
   }
 
+  async function changeSpecimenStatus(orderId, itemId, status, note = '') {
+    try {
+      await api(`/orders/${orderId}/items/${itemId}/specimen`, {
+        method: 'PATCH', body: JSON.stringify({ status, note })
+      });
+      await load();
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    }
+  }
+
   return (
     <>
       <PageHeading eyebrow="LAB WORKFLOW" title="Lab orders" description="Create test requests and follow their progress through the lab." action={canCreate && <Button onClick={() => setShowForm(true)}><Plus size={16} /> New order</Button>} />
       <ErrorBanner>{error}</ErrorBanner>
       <section className="panel">
         <div className="panel-heading panel-heading-table"><div><p className="eyebrow">ORDER REGISTER</p><h2>All lab orders <span className="count-chip">{items.length}</span></h2></div></div>
-        <OrderTable items={items} loading={loading} onStatus={canUpdate ? changeStatus : undefined} />
+        <OrderTable items={items} loading={loading} onStatus={canUpdate ? changeStatus : undefined} onSpecimenStatus={canUpdate ? changeSpecimenStatus : undefined} canEnterResults={canEnterResults} canReadReports={canReadReports} />
       </section>
       {showForm && canCreate && <Modal title="Create a lab order" eyebrow="NEW REQUEST" onClose={() => setShowForm(false)} size="large"><OrderForm patients={patients} tests={tests} onSubmit={create} onCancel={() => setShowForm(false)} busy={busy} /></Modal>}
     </>

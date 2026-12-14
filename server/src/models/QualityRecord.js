@@ -1,0 +1,28 @@
+import mongoose from 'mongoose';
+
+const qualityRecordSchema = new mongoose.Schema({
+  branchId: { type: String, required: true, trim: true, default: 'main', index: true },
+  test: { type: mongoose.Schema.Types.ObjectId, ref: 'Test', required: true, index: true },
+  testVersion: { type: Number, required: true, min: 1 },
+  analyteDefinitionId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  analyteCode: { type: String, trim: true, uppercase: true, maxlength: 30 },
+  analyteName: { type: String, required: true, trim: true, maxlength: 120 },
+  resultType: { type: String, enum: ['numeric', 'text', 'qualitative'], required: true },
+  unit: { type: String, trim: true, maxlength: 40, default: '' },
+  instrument: { type: String, trim: true, maxlength: 120, default: '' },
+  controlName: { type: String, required: true, trim: true, maxlength: 120 },
+  lotNumber: { type: String, required: true, trim: true, maxlength: 100 },
+  observedValue: { type: String, required: true, trim: true, maxlength: 500 },
+  expectedValue: { type: String, trim: true, maxlength: 500, default: '' },
+  expectedLow: { type: Number, default: null },
+  expectedHigh: { type: Number, default: null },
+  status: { type: String, enum: ['passed', 'failed'], required: true, index: true },
+  performedAt: { type: Date, required: true, index: true },
+  validUntil: { type: Date, required: true },
+  actionTaken: { type: String, trim: true, maxlength: 1000, default: '' },
+  recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
+}, { timestamps: true });
+
+qualityRecordSchema.index({ test: 1, analyteDefinitionId: 1, testVersion: 1, status: 1, performedAt: -1 });
+
+export default mongoose.model('QualityRecord', qualityRecordSchema);
