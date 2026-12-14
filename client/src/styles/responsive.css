@@ -64,15 +64,20 @@
   .modal-backdrop { align-items: end; padding: 8px; }
   .modal, .modal-large { width: 100%; max-height: 92vh; border-radius: 16px 16px 10px 10px; }
   .modal-header { padding-right: 16px; padding-left: 16px; }
-  .login-screen { display: block; min-height: 100vh; padding: 0; background: var(--paper); }
-  .login-story { display: none; }
-  .login-side { min-height: 100vh; padding: 25px 25px 19px; }
+  .login-screen { display: flex; min-height: 100vh; flex-direction: column; padding: 0; background: #f6f7f2; }
+  .login-story { display: flex; min-height: 320px; height: 38vh; max-height: 390px; flex: none; padding: 20px 22px 15px; border-radius: 0 0 20px 20px; }
+  .login-story > .brand-lockup { flex: none; }
+  .story-copy { margin: 18px 0 0; padding: 0; }
+  .story-kicker { margin-bottom: 9px; }
+  .story-copy h1 { margin-bottom: 7px; font-size: 31px; }
+  .story-copy > p { max-width: 335px; font-size: 10px; }
+  .story-scene-wrap { height: 105px; flex: none; margin-top: 12px; }
+  .login-scene { top: -84px; right: -20px; width: 190px; height: 190px; opacity: .76; }
+  .story-footer { display: none; }
+  .login-side { min-height: auto; flex: 1; padding: 27px 25px 20px; }
   .login-card { margin: auto; }
-  .login-mobile-brand { display: block; margin-bottom: 58px; }
-  .login-mobile-brand .brand-wordmark b { color: var(--forest); }
-  .login-mobile-brand .brand-wordmark small { color: #87948a; }
-  .login-mobile-brand .brand-symbol { background: var(--forest); color: var(--mint); }
-  .login-side-footer { margin-top: 42px; }
+  .login-mobile-brand { display: none; }
+  .login-side-footer { margin-top: 34px; }
 }
 
 @media (max-width: 420px) {

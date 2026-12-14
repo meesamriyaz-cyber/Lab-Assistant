@@ -5,6 +5,7 @@ import Brand from '../components/layout/Brand.jsx';
 import Button from '../components/common/Button.jsx';
 import ErrorBanner from '../components/common/ErrorBanner.jsx';
 import DiagnosticScene from '../components/visuals/DiagnosticScene.jsx';
+import KashmirLandscape from '../components/visuals/KashmirLandscape.jsx';
 import { uiConfig } from '../config/ui.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { errorMessage } from '../api.js';
@@ -41,8 +42,9 @@ export default function LoginPage() {
           <p>{uiConfig.brand.name} brings your daily work into focus, from patient registration to the lab bench.</p>
         </div>
         <div className="story-scene-wrap">
+          <KashmirLandscape variant="login" />
           <DiagnosticScene className="login-scene" />
-          <div className="scene-caption"><span>01 / 04</span><span>CLARITY IN EVERY SAMPLE</span></div>
+          <div className="scene-caption"><span>01 / 04</span><span>CARE ROOTED IN KASHMIR</span></div>
         </div>
         <div className="story-footer"><span>DESIGNED FOR YOUR CENTRE</span><span>FOUNDED ON TRUST · BUILT FOR CARE</span></div>
       </section>

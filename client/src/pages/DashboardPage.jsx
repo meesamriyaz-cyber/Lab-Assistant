@@ -8,6 +8,7 @@ import MetricCard from '../components/common/MetricCard.jsx';
 import PageHeading from '../components/common/PageHeading.jsx';
 import RecentOrdersTable from '../components/dashboard/RecentOrdersTable.jsx';
 import DiagnosticScene from '../components/visuals/DiagnosticScene.jsx';
+import KashmirLandscape from '../components/visuals/KashmirLandscape.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDate, uiConfig } from '../config/ui.js';
 
@@ -40,6 +41,7 @@ export default function DashboardPage() {
       <ErrorBanner>{error}</ErrorBanner>
 
       <section className="dashboard-hero">
+        <KashmirLandscape variant="dashboard" />
         <div className="dashboard-hero-copy">
           <p className="eyebrow">{uiConfig.brand.shortName} · DAILY OPERATIONS</p>
           <h2>Care moves forward<br />one result at a time.</h2>

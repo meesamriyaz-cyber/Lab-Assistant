@@ -13,7 +13,12 @@ export const uiConfig = {
     name: 'Kashmir Diagnostic Lab',
     shortName: 'KDL',
     descriptor: 'Diagnostic laboratory',
-    tagline: 'Precision, with a human touch.'
+    tagline: 'Precision, with a human touch.',
+    visuals: {
+      landscapeImage: '/images/kashmir-dal-lake.jpg',
+      landscapeAlt: 'Dal Lake, a carved Kashmiri houseboat, and the Himalayan foothills at dawn',
+      landscapeLabel: 'DAL LAKE · SRINAGAR'
+    }
   },
   locale: 'en-IN',
   currency: 'INR',
