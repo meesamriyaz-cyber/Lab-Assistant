@@ -1,10 +1,11 @@
-# Diagnostic Centre ERP starter
+# Kashmir Diagnostic Lab ERP starter
 
-A modular monolith starter for a single diagnostic centre. The first slice includes staff sign-in, role checks, patient registration, a test catalog, and lab-order tracking. It is a foundation for adding billing, appointments, sample workflow, inventory, reporting, and integrations as separate feature areas.
+A modular monolith starter for Kashmir Diagnostic Lab. The first slice includes staff sign-in, role checks, patient registration, a test catalog, lab-order tracking, and team access management. It is a foundation for adding billing, appointments, sample workflow, inventory, reporting, and integrations as separate feature areas.
 
 ## Stack
 
 - React + Vite client
+- Three.js scene rendered through React Three Fiber
 - Node.js + Express API
 - MongoDB + Mongoose
 - JWT bearer authentication and role-based access checks
@@ -29,6 +30,10 @@ To explore the API in Postman, import `postman/Diagnostic-Centre-ERP.postman_col
 
 ```text
 client/                 React screens and shared UI
+  src/config/ui.js       Brand, navigation, labels, and formatting
+  src/components/        Small components grouped by feature
+  src/pages/             Route-level screens
+  src/styles/tokens.css  Central color, spacing, and type tokens
 server/src/
   config/                MongoDB connection
   middleware/            Authentication, role checks, errors
@@ -40,6 +45,8 @@ server/src/
 ```
 
 Each business area lives under `server/src/modules/<area>`; add its schema in `models/`, mount its router in `app.js`, and add its page under `client/src/pages/` as the ERP grows.
+
+Update the firm name, navigation, labels, locale, currency, and status names in `client/src/config/ui.js`. Update the shared color and typography tokens in `client/src/styles/tokens.css`. Route pages, feature components, and the 3D scene are split into separate files.
 
 ## Initial API
 

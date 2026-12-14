@@ -8,7 +8,7 @@ try {
     throw new Error('JWT_SECRET must be configured with at least 32 characters.');
   }
   await connectDatabase();
-  app.listen(port, () => console.log(`Diagnostic ERP API listening on port ${port}`));
+  app.listen(port, () => console.log(`Kashmir Diagnostic Lab API listening on port ${port}`));
 } catch (error) {
   console.error(error.message);
   process.exit(1);

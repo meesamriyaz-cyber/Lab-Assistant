@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Diagnostic Centre ERP — Local API",
+    "name": "Kashmir Diagnostic Lab — Local API",
     "description": "Starter API requests. Set email/password to the seeded centre administrator, then run Login before the protected requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
