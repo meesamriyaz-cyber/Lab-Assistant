@@ -9,6 +9,7 @@ import PageHeading from '../components/common/PageHeading.jsx';
 import RecentOrdersTable from '../components/dashboard/RecentOrdersTable.jsx';
 import DiagnosticScene from '../components/visuals/DiagnosticScene.jsx';
 import KashmirLandscape from '../components/visuals/KashmirLandscape.jsx';
+import DemoDataNotice from '../components/common/DemoDataNotice.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDate, uiConfig } from '../config/ui.js';
 
@@ -19,6 +20,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const canCreateOrder = uiConfig.permissions.orderCreate.includes(user.role);
   const canRegisterPatient = uiConfig.permissions.patientCreate.includes(user.role);
+  const isDemo = user.isDemo === true;
 
   useEffect(() => {
     api('/dashboard/summary')
@@ -38,6 +40,7 @@ export default function DashboardPage() {
         description="Here’s the shape of your day at the lab."
         action={<span className="today-chip"><i /> TODAY’S SNAPSHOT</span>}
       />
+      {isDemo && <DemoDataNotice />}
       <ErrorBanner>{error}</ErrorBanner>
 
       <section className="dashboard-hero">
@@ -58,8 +61,8 @@ export default function DashboardPage() {
       <section className="metric-grid" aria-label="Centre summary">
         <MetricCard label="Orders today" value={summary?.todayOrders} context="Registered since midnight" icon={ClipboardList} accent="gold" />
         <MetricCard label="In the lab" value={summary?.activeOrders} context="Awaiting completion" icon={FlaskConical} accent="blue" />
-        <MetricCard label="Registered patients" value={summary?.patients} context="Centre-wide records" icon={UsersRound} accent="green" />
-        <MetricCard label="Active tests" value={summary?.tests} context="Available in the catalog" icon={Activity} accent="violet" />
+        <MetricCard label="Registered patients" value={summary?.patients} context={isDemo ? 'Seeded demo records' : 'Centre-wide records'} icon={UsersRound} accent="green" />
+        <MetricCard label="Active tests" value={summary?.tests} context={isDemo ? 'Synthetic demo catalog' : 'Available in the catalog'} icon={Activity} accent="violet" />
       </section>
 
       <section className="panel activity-panel">

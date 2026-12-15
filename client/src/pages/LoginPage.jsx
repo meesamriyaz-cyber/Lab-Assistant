@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, LockKeyhole } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Brand from '../components/layout/Brand.jsx';
@@ -8,15 +8,26 @@ import DiagnosticScene from '../components/visuals/DiagnosticScene.jsx';
 import KashmirLandscape from '../components/visuals/KashmirLandscape.jsx';
 import { uiConfig } from '../config/ui.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { errorMessage } from '../api.js';
+import { api, errorMessage } from '../api.js';
+import DemoLoginPicker from '../components/auth/DemoLoginPicker.jsx';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demoBranchId, setDemoBranchId] = useState('main');
   const { login } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    let active = true;
+    api('/health').then(data => {
+      if (active && data?.branchId) setDemoBranchId(data.branchId);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
@@ -64,6 +75,7 @@ export default function LoginPage() {
             <label>Password
               <input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter your password" />
             </label>
+            {import.meta.env.DEV && <DemoLoginPicker branchId={demoBranchId} onChoose={accountEmail => { setEmail(accountEmail); setPassword(''); }} />}
             <Button type="submit" busy={busy} className="login-submit">Sign in <ArrowUpRight size={16} /></Button>
           </form>
           <p className="login-security"><LockKeyhole size={13} /> Your workspace is for authorised staff only.</p>

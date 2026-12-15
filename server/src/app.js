@@ -16,6 +16,7 @@ import reportRoutes from './modules/reports/routes.js';
 import qualityRoutes from './modules/quality/routes.js';
 import billingRoutes from './modules/billing/routes.js';
 import auditRoutes from './modules/audit/routes.js';
+import { defaultBranchId } from './config/branch.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -24,7 +25,7 @@ app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 app.use(express.json({ limit: '1mb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ok', branchId: defaultBranchId }));
 app.use('/api/auth/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10 }));
 app.use('/api/auth', authRoutes);
 app.use('/api/patients', authenticate, patientRoutes);

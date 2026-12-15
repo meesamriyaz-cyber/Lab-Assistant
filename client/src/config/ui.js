@@ -25,6 +25,16 @@ export const uiConfig = {
       landscapeLabel: 'DAL LAKE · SRINAGAR'
     }
   },
+  demoLogin: {
+    eyebrow: 'LOCAL DEMO DATA',
+    description: 'Choose a seeded staff role. Use SEED_DEMO_PASSWORD from the project root .env.',
+    accounts: [
+      { key: 'owner', label: 'Owner' },
+      { key: 'reception', label: 'Reception' },
+      { key: 'technician', label: 'Technician' },
+      { key: 'reviewer', label: 'Reviewer' }
+    ]
+  },
   locale: 'en-IN',
   currency: 'INR',
   navigation: [
