@@ -222,10 +222,10 @@ async function createDemoOrder({ demoKey, state, test, patient, receptionist, te
     items[0].specimenStatus = 'received';
     items[0].specimenStatusChangedAt = createdAt;
     items[0].specimenStatusChangedBy = technician.id;
-    items[0].specimenEvents.push(
+    items[0].specimenEvents = [
       { status: 'collected', note: 'Demo fixture', changedBy: receptionist.id, changedAt: createdAt },
       { status: 'received', note: 'Demo fixture', changedBy: technician.id, changedAt: createdAt }
-    );
+    ];
     const analyte = items[0].analytes[0];
     analyte.value = '42.00';
     analyte.comment = 'DEMO ONLY · Synthetic result';
@@ -337,3 +337,4 @@ try {
 } finally {
   await mongoose.disconnect();
 }
+
