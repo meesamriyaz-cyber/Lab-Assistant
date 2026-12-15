@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { defaultBranchId } from '../config/branch.js';
 
 const resultHistorySchema = new mongoose.Schema({
   value: { type: String, maxlength: 5000 },
@@ -108,7 +109,7 @@ const reportVersionSchema = new mongoose.Schema({
 }, { _id: true });
 
 const labOrderSchema = new mongoose.Schema({
-  branchId: { type: String, required: true, trim: true, default: 'main', index: true },
+  branchId: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9-]{0,29}$/, default: defaultBranchId, index: true },
   orderNumber: { type: String, required: true, unique: true, index: true },
   patient: { type: mongoose.Schema.Types.ObjectId, ref: 'Patient', required: true, index: true },
   patientSnapshot: {
@@ -140,5 +141,8 @@ const labOrderSchema = new mongoose.Schema({
 
 labOrderSchema.index({ status: 1, createdAt: 1 });
 labOrderSchema.index({ patient: 1, createdAt: -1 });
+labOrderSchema.index({ branchId: 1, status: 1, updatedAt: 1 });
+labOrderSchema.index({ branchId: 1, createdAt: -1 });
+labOrderSchema.index({ branchId: 1, 'billing.issuedAt': -1 });
 
 export default mongoose.model('LabOrder', labOrderSchema);

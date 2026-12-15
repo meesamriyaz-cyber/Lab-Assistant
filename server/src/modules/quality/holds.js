@@ -1,5 +1,6 @@
 import QualityControl from '../../models/QualityControl.js';
 import QualityRecord from '../../models/QualityRecord.js';
+import { defaultBranchId } from '../../config/branch.js';
 
 export async function getQualityHolds(order) {
   const requirements = [];
@@ -24,7 +25,7 @@ export async function getQualityHolds(order) {
   const testVersions = [...new Set(timestamped.map(({ item }) => item.testVersion))];
   const analyteIds = [...new Set(timestamped.map(({ analyte }) => String(analyte.definitionId)))];
   const controls = await QualityControl.find({
-    branchId: order.branchId || 'main',
+    branchId: order.branchId || defaultBranchId,
     test: { $in: testIds },
     testVersion: { $in: testVersions },
     analyteDefinitionId: { $in: analyteIds },
@@ -34,7 +35,7 @@ export async function getQualityHolds(order) {
   }).select('_id test testVersion analyteDefinitionId controlName approvedAt retiredAt');
   const controlIds = controls.map(control => control._id);
   const records = await QualityRecord.find({
-    branchId: order.branchId || 'main',
+    branchId: order.branchId || defaultBranchId,
     controlDefinition: { $in: controlIds },
     performedAt: { $lte: latest }
   }).select('controlDefinition status reviewStatus performedAt validUntil').sort({ performedAt: -1 });

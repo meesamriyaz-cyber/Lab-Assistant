@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import AuditEvent from '../../models/AuditEvent.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const querySchema = z.object({
@@ -29,7 +30,7 @@ router.get('/', allowRoles('owner', 'admin'), async (req, res) => {
   const parsed = querySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ message: 'Check the audit filters and try again.' });
   const { page, limit, action, entityType, actorId, from, to, q } = parsed.data;
-  const filter = { branchId: req.user.branchId || 'main' };
+  const filter = { branchId: branchIdFor(req.user) };
   if (action) filter.action = action;
   if (entityType) filter.entityType = entityType;
   if (actorId) filter.actor = actorId;

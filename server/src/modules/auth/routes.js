@@ -5,6 +5,7 @@ import { z } from 'zod';
 import User from '../../models/User.js';
 import { authenticate } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const loginSchema = z.object({
@@ -27,7 +28,7 @@ router.post('/login', async (req, res) => {
   await recordAuditEvent(user, { action: 'auth.login', entityType: 'staff', entityId: user.id });
   res.json({
     token,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role }
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, branchId: branchIdFor(user) }
   });
 });
 

@@ -62,10 +62,10 @@ export default function TeamPage() {
 
   return (
     <>
-      <PageHeading eyebrow="CENTRE ADMINISTRATION" title="Team access" description="Create staff accounts and manage access by role." action={<Button onClick={() => setShowForm(true)}><Plus size={16} /> Add team member</Button>} />
+      <PageHeading eyebrow={`BRANCH ADMINISTRATION · ${user.branchId?.toUpperCase() || 'MAIN'}`} title="Team access" description="Manage staff accounts for the active branch and assign each person a role." action={<Button onClick={() => setShowForm(true)}><Plus size={16} /> Add team member</Button>} />
       <ErrorBanner>{error}</ErrorBanner>
       <section className="panel">
-        <div className="panel-heading panel-heading-table"><div><p className="eyebrow">CENTRE STAFF</p><h2>Staff accounts <span className="count-chip">{items.length}</span></h2></div></div>
+        <div className="panel-heading panel-heading-table"><div><p className="eyebrow">ACTIVE BRANCH STAFF</p><h2>Staff accounts <span className="count-chip">{items.length}</span></h2></div></div>
         <StaffTable items={items} currentUser={user} loading={loading} onToggle={toggleActive} />
       </section>
       {showForm && <Modal title="Add a team member" eyebrow="NEW ACCOUNT" onClose={() => setShowForm(false)}><StaffForm currentUser={user} onSubmit={create} onCancel={() => setShowForm(false)} busy={busy} /></Modal>}

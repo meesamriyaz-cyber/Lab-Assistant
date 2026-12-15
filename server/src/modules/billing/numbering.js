@@ -1,7 +1,8 @@
 import Sequence from '../../models/Sequence.js';
+import { branchCodeFor, defaultBranchId } from '../../config/branch.js';
 
-export async function nextReceiptNumber(branchId = 'main', at = new Date()) {
-  const branchCode = process.env.CENTRE_CODE || 'KDL';
+export async function nextReceiptNumber(branchId = defaultBranchId, at = new Date()) {
+  const branchCode = branchCodeFor(branchId);
   const timezone = process.env.CENTRE_TIME_ZONE || 'Asia/Kolkata';
   const parts = new Intl.DateTimeFormat('en', {
     timeZone: timezone,

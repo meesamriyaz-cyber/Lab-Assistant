@@ -6,6 +6,7 @@ import { allRequiredResultsComplete, checkValue, valueFlag } from './validation.
 import { createReportSnapshot, hashReportSnapshot } from '../reports/snapshot.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const resultSchema = z.object({
@@ -25,13 +26,13 @@ const criticalAckSchema = z.object({
 });
 
 router.get('/', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
-  const filter = { status: { $in: ['processing', 'awaiting_review'] } };
+  const filter = { branchId: branchIdFor(req.user), status: { $in: ['processing', 'awaiting_review'] } };
   const items = await LabOrder.find(filter).sort({ updatedAt: 1 }).limit(100);
   res.json({ items });
 });
 
 router.get('/:orderId', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
-  const item = await LabOrder.findById(req.params.orderId);
+  const item = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user) });
   if (!item) return res.status(404).json({ message: 'Order not found.' });
   res.json({ item });
 });
@@ -45,7 +46,7 @@ router.patch('/:orderId', allowRoles('owner', 'admin', 'lab_technician', 'doctor
     });
   }
 
-  const order = await LabOrder.findById(req.params.orderId);
+  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user) });
   if (!order) return res.status(404).json({ message: 'Order not found.' });
   if (!['processing', 'awaiting_review'].includes(order.status)) {
     return res.status(409).json({ message: 'Move the received specimen into processing before entering results.' });
@@ -97,7 +98,7 @@ router.patch('/:orderId', allowRoles('owner', 'admin', 'lab_technician', 'doctor
 router.post('/:orderId/critical-ack', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
   const parsed = criticalAckSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Record how the critical result was communicated.' });
-  const order = await LabOrder.findById(req.params.orderId);
+  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user) });
   if (!order) return res.status(404).json({ message: 'Order not found.' });
   if (['completed', 'cancelled'].includes(order.status)) return res.status(409).json({ message: 'This order is locked.' });
   const item = order.items.id(parsed.data.itemId);
@@ -117,7 +118,7 @@ router.post('/:orderId/critical-ack', allowRoles('owner', 'admin', 'lab_technici
 });
 
 router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async (req, res) => {
-  const order = await LabOrder.findById(req.params.orderId);
+  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user) });
   if (!order) return res.status(404).json({ message: 'Order not found.' });
   if (order.status === 'completed') return res.status(409).json({ message: 'This report has already been released.' });
   if (order.status !== 'awaiting_review') return res.status(409).json({ message: 'Save complete results and send the order for review first.' });
@@ -143,7 +144,7 @@ router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async 
   const contentHash = hashReportSnapshot(snapshot);
   const item = await LabOrder.findOneAndUpdate({
     _id: order._id,
-    branchId: order.branchId,
+    branchId: branchIdFor(req.user),
     status: 'awaiting_review',
     reportVersion: order.reportVersion
   }, {

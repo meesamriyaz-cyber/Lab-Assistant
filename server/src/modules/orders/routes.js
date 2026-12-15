@@ -7,6 +7,7 @@ import { allowRoles } from '../../middleware/auth.js';
 import { nextOrderNumber } from './numbering.js';
 import { snapshotTest } from './snapshots.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const createSchema = z.object({
@@ -25,10 +26,11 @@ const specimenSchema = z.object({
 router.get('/', async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const filter = { branchId: branchIdFor(req.user) };
   const [items, total] = await Promise.all([
-    LabOrder.find().populate('patient', 'patientCode firstName lastName phone')
+    LabOrder.find(filter).populate('patient', 'patientCode firstName lastName phone')
       .sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
-    LabOrder.countDocuments()
+    LabOrder.countDocuments(filter)
   ]);
   res.json({ items, page, limit, total });
 });
@@ -37,7 +39,7 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Select a patient and at least one test.' });
   const [patient, tests] = await Promise.all([
-    Patient.findById(parsed.data.patientId),
+    Patient.findOne({ _id: parsed.data.patientId, branchId: branchIdFor(req.user) }),
     Test.find({ _id: { $in: parsed.data.testIds }, isActive: true })
   ]);
   if (!patient) return res.status(404).json({ message: 'Patient not found.' });
@@ -55,9 +57,8 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
   const createdAt = new Date();
   const items = orderedTests.map(test => snapshotTest(test, patient, createdAt));
   const totalAmount = Math.round(items.reduce((sum, item) => sum + item.price, 0) * 100) / 100;
-  const branchId = req.user.branchId || 'main';
-  const branchCode = process.env.CENTRE_CODE || 'KDL';
-  const orderNumber = await nextOrderNumber(branchCode, branchId, createdAt);
+  const branchId = branchIdFor(req.user);
+  const orderNumber = await nextOrderNumber(undefined, branchId, createdAt);
   items.forEach((item, index) => { item.barcode = `${orderNumber}-${String(index + 1).padStart(2, '0')}`; });
   const order = await LabOrder.create({
     branchId,
@@ -98,7 +99,7 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
 router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_technician', 'doctor'), async (req, res) => {
   const parsed = statusSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Choose a valid order status.' });
-  const order = await LabOrder.findById(req.params.id);
+  const order = await LabOrder.findOne({ _id: req.params.id, branchId: branchIdFor(req.user) });
   if (!order) return res.status(404).json({ message: 'Order not found.' });
 
   const allowedNext = {
@@ -120,7 +121,7 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
     return res.status(409).json({ message: 'Record a refund or receipt reversal before cancelling an order with collected payment.' });
   }
   if (parsed.data.status === 'cancelled') {
-    const filter = { _id: order._id, status: order.status };
+    const filter = { _id: order._id, branchId: branchIdFor(req.user), status: order.status };
     const set = { status: 'cancelled' };
     if (order.billing) {
       filter['billing.balanceDue'] = order.billing.balanceDue;
@@ -176,7 +177,7 @@ router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'recept
   if (parsed.data.status === 'rejected' && !parsed.data.note) {
     return res.status(400).json({ message: 'Enter a rejection reason.' });
   }
-  const order = await LabOrder.findById(req.params.id);
+  const order = await LabOrder.findOne({ _id: req.params.id, branchId: branchIdFor(req.user) });
   if (!order) return res.status(404).json({ message: 'Order not found.' });
   if (['completed', 'cancelled'].includes(order.status)) return res.status(409).json({ message: 'This order is locked.' });
   const item = order.items.id(req.params.itemId);

@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
+import { defaultBranchId } from '../config/branch.js';
 
 const patientSchema = new mongoose.Schema({
+  branchId: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9-]{0,29}$/, default: defaultBranchId, index: true },
   patientCode: { type: String, required: true, unique: true, index: true },
   firstName: { type: String, required: true, trim: true, maxlength: 80 },
   lastName: { type: String, required: true, trim: true, maxlength: 80 },
@@ -13,7 +15,8 @@ const patientSchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
 }, { timestamps: true });
 
-patientSchema.index({ firstName: 1, lastName: 1 });
+patientSchema.index({ branchId: 1, createdAt: -1 });
+patientSchema.index({ branchId: 1, firstName: 1, lastName: 1 });
 patientSchema.index({ phone: 1 });
 
 export default mongoose.model('Patient', patientSchema);

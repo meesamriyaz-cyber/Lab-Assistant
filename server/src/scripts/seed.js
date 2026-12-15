@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { connectDatabase } from '../config/db.js';
 import User from '../models/User.js';
 import Test from '../models/Test.js';
+import { defaultBranchId } from '../config/branch.js';
 
 try {
   await connectDatabase();
@@ -19,7 +20,7 @@ try {
     console.log(`Administrator already exists: ${email}`);
   } else {
     const passwordHash = await bcrypt.hash(password, 12);
-    await User.create({ name, email, passwordHash, role: 'owner' });
+    await User.create({ name, email, passwordHash, role: 'owner', branchId: defaultBranchId });
     console.log(`Created centre administrator: ${email}`);
   }
 

@@ -1,4 +1,5 @@
 import AuditEvent from '../../models/AuditEvent.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const allowedMetadata = new Set([
   'orderNumber', 'invoiceNumber', 'receiptNumber', 'code', 'status', 'fromStatus', 'toStatus',
@@ -19,7 +20,7 @@ export async function recordAuditEvent(user, event) {
   if (!user?.id && !user?._id) return;
   try {
     return await AuditEvent.create({
-      branchId: user.branchId || 'main',
+      branchId: branchIdFor(user),
       actor: user.id || user._id,
       action: event.action,
       entityType: event.entityType,

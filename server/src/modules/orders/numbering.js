@@ -1,6 +1,7 @@
 import Sequence from '../../models/Sequence.js';
+import { branchCodeFor, defaultBranchId } from '../../config/branch.js';
 
-export async function nextOrderNumber(branchCode = process.env.CENTRE_CODE || 'KDL', branchId = 'main', at = new Date()) {
+export async function nextOrderNumber(branchCode, branchId = defaultBranchId, at = new Date()) {
   const timezone = process.env.CENTRE_TIME_ZONE || 'Asia/Kolkata';
   const parts = new Intl.DateTimeFormat('en', {
     timeZone: timezone,
@@ -23,5 +24,5 @@ export async function nextOrderNumber(branchCode = process.env.CENTRE_CODE || 'K
       if (error.code !== 11000 || attempt === 2) throw error;
     }
   }
-  return `${branchCode}-${date}-${String(sequence.value).padStart(4, '0')}`;
+  return `${branchCode || branchCodeFor(branchId)}-${date}-${String(sequence.value).padStart(4, '0')}`;
 }

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import Patient from '../../models/Patient.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const patientSchema = z.object({
@@ -22,14 +23,14 @@ router.get('/', async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
   const q = String(req.query.q || '').trim().slice(0, 100);
   const search = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const filter = q ? {
+  const filter = { branchId: branchIdFor(req.user), ...(q ? {
     $or: [
       { patientCode: { $regex: search, $options: 'i' } },
       { firstName: { $regex: search, $options: 'i' } },
       { lastName: { $regex: search, $options: 'i' } },
       { phone: { $regex: search, $options: 'i' } }
     ]
-  } : {};
+  } : {}) };
   const [items, total] = await Promise.all([
     Patient.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
     Patient.countDocuments(filter)
@@ -43,6 +44,7 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist'), async (req, res) 
   const data = parsed.data;
   const patient = await Patient.create({
     ...data,
+    branchId: branchIdFor(req.user),
     dateOfBirth: data.dateOfBirth || undefined,
     patientCode: `PT-${new Date().getFullYear()}-${randomBytes(3).toString('hex').toUpperCase()}`,
     createdBy: req.user.id

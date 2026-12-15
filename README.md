@@ -18,9 +18,10 @@ Requirements: Node.js 24 or newer, npm, and Docker (or a MongoDB instance).
 1. Copy `.env.example` to `.env` and replace `JWT_SECRET` and the seed password.
 2. Start MongoDB with `docker compose up -d mongo` (skip if you already have MongoDB).
 3. Install packages with `npm install`.
-4. Create the first administrator and starter catalog with `npm run seed`. Add each test's reportable parameters and lab-approved intervals from the Test catalog before ordering it.
-5. Start the API and client with `npm run dev`.
-6. Open `http://localhost:5173` and sign in with the email/password from `.env`.
+4. On an existing database, run `npm run migrate:branch-scope --workspace=server` once to assign records without a branch to `DEFAULT_BRANCH_ID` (defaults to `main`). On a new database, this migration is a no-op.
+5. Create the first administrator and starter catalog with `npm run seed`. Add each test's reportable parameters and lab-approved intervals from the Test catalog before ordering it.
+6. Start the API and client with `npm run dev`.
+7. Open `http://localhost:5173` and sign in with the email/password from `.env`.
 
 The API runs at `http://localhost:4000`; health check: `GET /api/health`.
 
@@ -36,12 +37,14 @@ client/                 React screens and shared UI
   src/styles/tokens.css  Central color, spacing, and type tokens
 server/src/
   config/                MongoDB connection
+  config/branch.js       Authenticated branch scope and numbering
   middleware/            Authentication, role checks, errors
   models/                User, patient, test, and order schemas
   modules/               Feature routes and controllers
   app.js                 Express app and middleware
   index.js               Process entry point
   scripts/seed.js        Initial admin and catalog seed
+  scripts/migrateBranchScope.js  Backfill branch IDs before upgrading
 ```
 
 Each business area lives under `server/src/modules/<area>`; add its schema in `models/`, mount its router in `app.js`, and add its page under `client/src/pages/` as the ERP grows.
@@ -89,4 +92,4 @@ All routes except health and login require `Authorization: Bearer <token>`.
 
 ## Important scope note
 
-This remains development software and is not ready for live patient data. It captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, uses separately approved versioned QC control definitions, requires a different reviewer for control and observation review, and blocks release unless each control active at result entry has a reviewed passing observation within its validity period. It also stores order invoices and append-only payment/refund/reversal entries, keeps immutable report snapshots with correction reasons/reviewers/release times/SHA-256 checks, and provides a read-only audit feed for key actions. Reports print from the browser; signed PDF artifacts are not retained. Audit events are currently written as a sidecar after business writes; a transactional outbox or equivalent durable delivery mechanism is required before relying on this feed for a production audit obligation. QC control limits and instrument assignments remain laboratory-entered policy that must be approved by qualified staff. Inventory, instrument integrations, branch administration, and operational security/compliance review remain. Test methods, reference intervals, critical limits, QC control definitions, tax policy, and report authorization must be supplied and approved by the laboratory.
+This remains development software and is not ready for live patient data. Authenticated staff are assigned a branch, and patient, order, result, report, billing, quality, staff, dashboard, and audit queries are scoped to that branch. Test catalog definitions are shared across branches. `DEFAULT_BRANCH_ID` defaults to `main`; the current team screen creates staff only in the signed-in user's branch, so branch registry, branch creation, and cross-branch staff provisioning still need a centre administration module. Existing records need the one-time branch migration before this version is used. The core also captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, uses separately approved versioned QC control definitions, requires a different reviewer for control and observation review, and blocks release unless each control active at result entry has a reviewed passing observation within its validity period. It stores order invoices and append-only payment/refund/reversal entries, keeps immutable report snapshots with correction reasons/reviewers/release times/SHA-256 checks, and provides a read-only audit feed for key actions. Reports print from the browser; signed PDF artifacts are not retained. Audit events are currently written as a sidecar after business writes; a transactional outbox or equivalent durable delivery mechanism is required before relying on this feed for a production audit obligation. QC control limits and instrument assignments remain laboratory-entered policy that must be approved by qualified staff. Inventory, instrument integrations, branch administration, durable audit delivery, report artifact storage, and operational security/compliance review remain. Test methods, reference intervals, critical limits, QC control definitions, tax policy, and report authorization must be supplied and approved by the laboratory.

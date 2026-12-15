@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "seed": "node src/scripts/seed.js"
+    "seed": "node src/scripts/seed.js",
+    "migrate:branch-scope": "node src/scripts/migrateBranchScope.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

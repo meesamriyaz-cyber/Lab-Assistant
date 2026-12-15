@@ -5,6 +5,7 @@ import LabOrder from '../../models/LabOrder.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { nextReceiptNumber } from './numbering.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const readRoles = ['owner', 'admin', 'receptionist', 'cashier'];
@@ -31,7 +32,6 @@ const reversalSchema = z.object({
   reason: z.string().trim().min(3).max(500)
 });
 
-const branchIdFor = user => user.branchId || 'main';
 const roundMoney = value => Math.round((value + Number.EPSILON) * 100) / 100;
 
 function invoiceStatus(total, paid, refunded) {

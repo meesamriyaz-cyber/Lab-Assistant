@@ -8,16 +8,16 @@ Clinical values and policies are laboratory-owned configuration. The application
 
 ## Current code status
 
-The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, versioned QC control definitions with separate approval and observation review, order invoice snapshots, append-only payment/refund/reversal entries with receipt numbers, immutable report snapshots with correction history and integrity hashes, and a read-only audit feed for key workflow events. These are the first workflow slices, not a production deployment.
+The starter currently implements authentication and basic role checks, branch-assigned staff, branch-scoped patient/order/result/report/billing/quality/staff/audit access, a shared versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, versioned QC control definitions with separate approval and observation review, order invoice snapshots, append-only payment/refund/reversal entries with receipt numbers, immutable report snapshots with correction history and integrity hashes, and a read-only audit feed for key workflow events. These are the first workflow slices, not a production deployment.
 
-Next core work is retained signed PDF artifacts, branch-scoped authorization, and durable audit delivery through an outbox or transaction strategy. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
+Next core work is retained report PDF artifacts and durable audit delivery through an outbox or transaction strategy. Branch registry, branch creation, and cross-branch staff provisioning still need a centre administration module. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
 
 ## Module boundaries
 
 | Module | Owns |
 | --- | --- |
-| Identity and access | Staff, roles, permissions, session and account status |
-| Centre configuration | Centre identity, branches, numbering, report settings, feature flags |
+| Identity and access | Branch-assigned staff, roles, permissions, session and account status |
+| Centre configuration | Centre identity, branch registry/provisioning, numbering, report settings, feature flags |
 | Patient registry | Patient identity, demographics, contact details, duplicate review |
 | Test catalog | Test/panel definitions, analytes, specimen and preparation requirements, prices, version history |
 | Orders and accessioning | Requested tests, accession numbers, discounts, order lifecycle |
@@ -32,7 +32,7 @@ Each backend module owns its routes, validation, services, and persistence chang
 
 ## Core records
 
-- **Patient:** centre-scoped patient code, name, date of birth, sex as needed for configured ranges, contacts, and created-by metadata.
+- **Patient:** branch-scoped patient code, name, date of birth, sex as needed for configured ranges, contacts, and created-by metadata.
 - **TestDefinition:** code, name, department, method, specimen instructions, turnaround, price, active state, version, and ordered analyte definitions.
 - **AnalyteDefinition:** code/name, numeric/text/qualitative result type, unit, precision, allowed qualitative values, required flag, and versioned reference intervals by applicable demographics and effective dates.
 - **LabOrder:** unique accession, patient identity snapshot, requester, timestamps, invoice summary, lifecycle status, and test item snapshots.
@@ -60,7 +60,7 @@ Accession numbers use an atomic per-branch/per-day counter with a unique databas
 
 ## API contract outline
 
-All endpoints are authenticated and role-checked. List endpoints use bounded pagination and consistent `{ items, page, limit, total }` responses. Mutations validate input at the API boundary and return field-level errors without exposing database internals.
+All endpoints are authenticated and role-checked. Patient, order, result, report, billing, quality, staff, dashboard, and audit data are filtered by the authenticated user's branch; clients cannot choose a branch in request payloads. The test catalog is shared across branches. List endpoints use bounded pagination and consistent `{ items, page, limit, total }` responses. Mutations validate input at the API boundary and return field-level errors without exposing database internals.
 
 | Method and route | Purpose |
 | --- | --- |
@@ -99,6 +99,6 @@ All endpoints are authenticated and role-checked. List endpoints use bounded pag
 ## Production gates
 
 - Lab owner/qualified reviewer signs off catalog data, reference intervals, critical limits, calculation rules, QC policies, report text, and signer policy.
-- Unique indexes, branch-scoped authorization checks, durable audit records, input limits, rate limits, backups, restore rehearsal, alerting, and retention/deletion process are in place.
+- Unique indexes, branch-scoped authorization checks, durable audit records, input limits, rate limits, backups, restore rehearsal, alerting, and retention/deletion process are in place. Existing records are assigned to the configured default branch with `npm run migrate:branch-scope --workspace=server` before upgrading.
 - Reports are versioned and traceable to the exact catalog/range version and reviewer.
 - Legal/quality review confirms applicable establishment requirements, privacy obligations, and any accreditation scope before live patient data is used.

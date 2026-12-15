@@ -4,6 +4,7 @@ import { z } from 'zod';
 import User from '../../models/User.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { branchIdFor } from '../../config/branch.js';
 
 const router = Router();
 const roles = ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor', 'cashier'];
@@ -17,7 +18,7 @@ const createSchema = z.object({
 router.use(allowRoles('owner', 'admin'));
 
 router.get('/', async (req, res) => {
-  const items = await User.find().select('name email role isActive createdAt').sort({ createdAt: -1 });
+  const items = await User.find({ branchId: branchIdFor(req.user) }).select('name email role branchId isActive createdAt').sort({ createdAt: -1 });
   res.json({ items });
 });
 
@@ -32,19 +33,20 @@ router.post('/', async (req, res) => {
     name: parsed.data.name,
     email: parsed.data.email,
     role: parsed.data.role,
+    branchId: branchIdFor(req.user),
     passwordHash
   });
   await recordAuditEvent(req.user, {
     action: 'staff.created', entityType: 'staff', entityId: item.id,
     metadata: { role: item.role, isActive: item.isActive }
   });
-  res.status(201).json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, isActive: item.isActive, createdAt: item.createdAt } });
+  res.status(201).json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, branchId: item.branchId, isActive: item.isActive, createdAt: item.createdAt } });
 });
 
 router.patch('/:id/status', async (req, res) => {
   const parsed = z.object({ isActive: z.boolean() }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Choose whether this staff account should be active.' });
-  const item = await User.findById(req.params.id);
+  const item = await User.findOne({ _id: req.params.id, branchId: branchIdFor(req.user) });
   if (!item) return res.status(404).json({ message: 'Staff account not found.' });
   if (String(item.id) === String(req.user.id) && !parsed.data.isActive) {
     return res.status(409).json({ message: 'You cannot deactivate your own account.' });
@@ -53,7 +55,7 @@ router.patch('/:id/status', async (req, res) => {
     return res.status(403).json({ message: 'Only an owner can change an owner account.' });
   }
   if (item.role === 'owner' && item.isActive && !parsed.data.isActive) {
-    const activeOwners = await User.countDocuments({ role: 'owner', isActive: true });
+    const activeOwners = await User.countDocuments({ branchId: branchIdFor(req.user), role: 'owner', isActive: true });
     if (activeOwners <= 1) return res.status(409).json({ message: 'The centre must keep at least one active owner account.' });
   }
   item.isActive = parsed.data.isActive;
@@ -62,7 +64,7 @@ router.patch('/:id/status', async (req, res) => {
     action: 'staff.status_changed', entityType: 'staff', entityId: item.id,
     metadata: { role: item.role, isActive: item.isActive }
   });
-  res.json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, isActive: item.isActive, createdAt: item.createdAt } });
+  res.json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, branchId: item.branchId, isActive: item.isActive, createdAt: item.createdAt } });
 });
 
 export default router;
