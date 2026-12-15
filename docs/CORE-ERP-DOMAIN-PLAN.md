@@ -10,7 +10,7 @@ Clinical values and policies are laboratory-owned configuration. The application
 
 The starter currently implements authentication and basic role checks, branch-assigned staff, branch-scoped patient/order/result/report/billing/quality/staff/audit access, a shared versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, versioned QC control definitions with separate approval and observation review, order invoice snapshots, append-only payment/refund/reversal entries with receipt numbers, immutable report snapshots with correction history and integrity hashes, and a read-only audit feed for key workflow events. These are the first workflow slices, not a production deployment.
 
-Next core work is retained report PDF artifacts and durable audit delivery through an outbox or transaction strategy. Branch registry, branch creation, and cross-branch staff provisioning still need a centre administration module. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
+Core business mutations and their audit events now commit in one MongoDB transaction, requiring a replica set or sharded cluster. Next core work is retained report PDF artifacts. Branch registry, branch creation, and cross-branch staff provisioning still need a centre administration module. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
 
 ## Module boundaries
 
@@ -99,6 +99,6 @@ All endpoints are authenticated and role-checked. Patient, order, result, report
 ## Production gates
 
 - Lab owner/qualified reviewer signs off catalog data, reference intervals, critical limits, calculation rules, QC policies, report text, and signer policy.
-- Unique indexes, branch-scoped authorization checks, durable audit records, input limits, rate limits, backups, restore rehearsal, alerting, and retention/deletion process are in place. Existing records are assigned to the configured default branch with `npm run migrate:branch-scope --workspace=server` before upgrading.
+- Unique indexes, branch-scoped authorization checks, transaction-backed audit writes for core business mutations, input limits, and login rate limits are in place. MongoDB must support transactions. Backups, restore rehearsal, alerting, and retention/deletion process still need operational setup. Existing records are assigned to the configured default branch with `npm run migrate:branch-scope --workspace=server` before upgrading.
 - Reports are versioned and traceable to the exact catalog/range version and reviewer.
 - Legal/quality review confirms applicable establishment requirements, privacy obligations, and any accreditation scope before live patient data is used.

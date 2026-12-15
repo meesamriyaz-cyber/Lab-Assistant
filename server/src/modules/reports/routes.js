@@ -6,7 +6,7 @@ import { allowRoles } from '../../middleware/auth.js';
 import { getQualityHolds } from '../quality/holds.js';
 import { allRequiredResultsComplete, checkValue, valueFlag } from '../results/validation.js';
 import { createReportSnapshot, hashReportSnapshot } from './snapshot.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor } from '../../config/demo.js';
 
@@ -174,26 +174,34 @@ router.post('/:orderId/corrections', allowRoles(...correctionRoles), async (req,
     snapshot
   });
 
-  const updated = await LabOrder.findOneAndUpdate({
-    _id: order._id,
-    branchId: branchIdFor(req.user),
-    ...demoScopeFor(req.user),
-    status: 'completed',
-    reportVersion: currentVersion
-  }, {
-    $set: {
-      items: order.items.map(item => item.toObject({ depopulate: true })),
-      reportVersion: nextVersion,
-      finalizedAt: releasedAt,
-      finalizedBy: req.user.id
-    },
-    $push: { reportVersions: { $each: versionsToAppend } }
-  }, { new: true, runValidators: true });
-  if (!updated) return res.status(409).json({ message: 'The report changed while the correction was being released. Reload it and try again.' });
-  await recordAuditEvent(req.user, {
-    action: 'report.corrected', entityType: 'report', entityId: order.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, reportVersion: nextVersion, contentHash: hashReportSnapshot(snapshot) }
+  const updated = await runAuditedMutation(req.user, async session => {
+    const item = await LabOrder.findOneAndUpdate({
+      _id: order._id,
+      branchId: branchIdFor(req.user),
+      ...demoScopeFor(req.user),
+      status: 'completed',
+      reportVersion: currentVersion,
+      __v: order.__v
+    }, {
+      $set: {
+        items: order.items.map(orderItem => orderItem.toObject({ depopulate: true })),
+        reportVersion: nextVersion,
+        finalizedAt: releasedAt,
+        finalizedBy: req.user.id
+      },
+      $push: { reportVersions: { $each: versionsToAppend } },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session });
+    if (!item) return { result: null };
+    return {
+      result: item,
+      event: {
+        action: 'report.corrected', entityType: 'report', entityId: order.id, targetLabel: order.orderNumber,
+        metadata: { orderNumber: order.orderNumber, reportVersion: nextVersion, contentHash: hashReportSnapshot(snapshot) }
+      }
+    };
   });
+  if (!updated) return res.status(409).json({ message: 'The report changed while the correction was being released. Reload it and try again.' });
   res.status(201).json({ item: updated, reportVersion: nextVersion });
 });
 

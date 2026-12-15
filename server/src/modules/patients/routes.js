@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import Patient from '../../models/Patient.js';
 import { allowRoles } from '../../middleware/auth.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
@@ -43,16 +43,19 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist'), async (req, res) 
   const parsed = patientSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Check the patient details and try again.' });
   const data = parsed.data;
-  const patient = await Patient.create({
-    ...data,
-    branchId: branchIdFor(req.user),
-    isDemo: isDemoUser(req.user),
-    dateOfBirth: data.dateOfBirth || undefined,
-    patientCode: `PT-${new Date().getFullYear()}-${randomBytes(3).toString('hex').toUpperCase()}`,
-    createdBy: req.user.id
-  });
-  await recordAuditEvent(req.user, {
-    action: 'patient.created', entityType: 'patient', entityId: patient.id, targetLabel: patient.patientCode
+  const patient = await runAuditedMutation(req.user, async session => {
+    const [created] = await Patient.create([{
+      ...data,
+      branchId: branchIdFor(req.user),
+      isDemo: isDemoUser(req.user),
+      dateOfBirth: data.dateOfBirth || undefined,
+      patientCode: `PT-${new Date().getFullYear()}-${randomBytes(3).toString('hex').toUpperCase()}`,
+      createdBy: req.user.id
+    }], { session });
+    return {
+      result: created,
+      event: { action: 'patient.created', entityType: 'patient', entityId: created.id, targetLabel: created.patientCode }
+    };
   });
   res.status(201).json({ item: patient });
 });

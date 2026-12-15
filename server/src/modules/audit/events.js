@@ -16,23 +16,19 @@ function safeMetadata(metadata = {}) {
   }));
 }
 
-export async function recordAuditEvent(user, event) {
+export async function recordAuditEvent(user, event, session = null) {
   if (!user?.id && !user?._id) return;
-  try {
-    return await AuditEvent.create({
-      branchId: branchIdFor(user),
-      isDemo: user.isDemo === true,
-      actor: user.id || user._id,
-      action: event.action,
-      entityType: event.entityType,
-      entityId: String(event.entityId),
-      targetLabel: String(event.targetLabel || '').slice(0, 120),
-      metadata: safeMetadata(event.metadata),
-      occurredAt: event.occurredAt || new Date()
-    });
-  } catch (error) {
-    // Business writes remain committed. Production deployment needs an outbox/transaction strategy.
-    console.error(`Audit event write failed for ${event.action}: ${error.message}`);
-    return null;
-  }
+  const entry = {
+    branchId: branchIdFor(user),
+    isDemo: user.isDemo === true,
+    actor: user.id || user._id,
+    action: event.action,
+    entityType: event.entityType,
+    entityId: String(event.entityId),
+    targetLabel: String(event.targetLabel || '').slice(0, 120),
+    metadata: safeMetadata(event.metadata),
+    occurredAt: event.occurredAt || new Date()
+  };
+  if (session) return (await AuditEvent.create([entry], { session }))[0];
+  return AuditEvent.create(entry);
 }

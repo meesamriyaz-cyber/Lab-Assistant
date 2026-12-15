@@ -5,7 +5,7 @@ import { getQualityHolds } from '../quality/holds.js';
 import { allRequiredResultsComplete, checkValue, valueFlag } from './validation.js';
 import { createReportSnapshot, hashReportSnapshot } from '../reports/snapshot.js';
 import { allowRoles } from '../../middleware/auth.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor } from '../../config/demo.js';
 
@@ -52,6 +52,7 @@ router.patch('/:orderId', allowRoles('owner', 'admin', 'lab_technician', 'doctor
   if (!['processing', 'awaiting_review'].includes(order.status)) {
     return res.status(409).json({ message: 'Move the received specimen into processing before entering results.' });
   }
+  const originalStatus = order.status;
   const now = new Date();
   const changes = [];
   for (const submittedItem of parsed.data.items) {
@@ -88,12 +89,28 @@ router.patch('/:orderId', allowRoles('owner', 'admin', 'lab_technician', 'doctor
   }
   order.resultUpdatedAt = now;
   order.status = allRequiredResultsComplete(order) ? 'awaiting_review' : 'processing';
-  await order.save();
-  if (changes.length) await recordAuditEvent(req.user, {
-    action: 'results.saved', entityType: 'result', entityId: order.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, changedCount: changes.length }
+  const updated = await runAuditedMutation(req.user, async session => {
+    const saved = await LabOrder.findOneAndUpdate({
+      _id: order._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: originalStatus, __v: order.__v
+    }, {
+      $set: {
+        items: order.items.map(item => item.toObject({ depopulate: true })),
+        resultUpdatedAt: now,
+        status: allRequiredResultsComplete(order) ? 'awaiting_review' : 'processing'
+      },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session });
+    if (!saved) return { result: null };
+    return {
+      result: saved,
+      event: changes.length ? {
+        action: 'results.saved', entityType: 'result', entityId: saved.id, targetLabel: saved.orderNumber,
+        metadata: { orderNumber: saved.orderNumber, changedCount: changes.length }
+      } : null
+    };
   });
-  res.json({ item: order, changed: changes.length });
+  if (!updated) return res.status(409).json({ message: 'The order changed while results were being saved. Reload and try again.' });
+  res.json({ item: updated, changed: changes.length });
 });
 
 router.post('/:orderId/critical-ack', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
@@ -110,12 +127,24 @@ router.post('/:orderId/critical-ack', allowRoles('owner', 'admin', 'lab_technici
   analyte.criticalAcknowledgedBy = req.user.id;
   analyte.criticalAcknowledgedAt = new Date();
   analyte.criticalContactNote = parsed.data.note;
-  await order.save();
-  await recordAuditEvent(req.user, {
-    action: 'critical_result.communicated', entityType: 'result', entityId: order.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, changedCount: 1 }
+  const updated = await runAuditedMutation(req.user, async session => {
+    const saved = await LabOrder.findOneAndUpdate({
+      _id: order._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: order.status, __v: order.__v
+    }, {
+      $set: { items: order.items.map(entry => entry.toObject({ depopulate: true })) },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session });
+    if (!saved) return { result: null };
+    return {
+      result: saved,
+      event: {
+        action: 'critical_result.communicated', entityType: 'result', entityId: saved.id, targetLabel: saved.orderNumber,
+        metadata: { orderNumber: saved.orderNumber, changedCount: 1 }
+      }
+    };
   });
-  res.json({ item: order });
+  if (!updated) return res.status(409).json({ message: 'The order changed while critical communication was being recorded. Reload and try again.' });
+  res.json({ item: updated });
 });
 
 router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async (req, res) => {
@@ -143,30 +172,37 @@ router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async 
   const releasedAt = new Date();
   const snapshot = createReportSnapshot(order);
   const contentHash = hashReportSnapshot(snapshot);
-  const item = await LabOrder.findOneAndUpdate({
-    _id: order._id,
-    branchId: branchIdFor(req.user),
-    ...demoScopeFor(req.user),
-    status: 'awaiting_review',
-    reportVersion: order.reportVersion
-  }, {
-    $set: { status: 'completed', finalizedAt: releasedAt, finalizedBy: req.user.id },
-    $inc: { reportVersion: 1 },
-    $push: { reportVersions: {
-      version,
-      kind: 'final',
-      reason: '',
-      releasedAt,
-      releasedBy: req.user.id,
-      contentHash,
-      snapshot
-    } }
-  }, { new: true, runValidators: true });
-  if (!item) return res.status(409).json({ message: 'The report changed while it was being released. Reload the order.' });
-  await recordAuditEvent(req.user, {
-    action: 'report.released', entityType: 'report', entityId: order.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, reportVersion: version, contentHash }
+  const item = await runAuditedMutation(req.user, async session => {
+    const updated = await LabOrder.findOneAndUpdate({
+      _id: order._id,
+      branchId: branchIdFor(req.user),
+      ...demoScopeFor(req.user),
+      status: 'awaiting_review',
+      reportVersion: order.reportVersion,
+      __v: order.__v
+    }, {
+      $set: { status: 'completed', finalizedAt: releasedAt, finalizedBy: req.user.id },
+      $inc: { reportVersion: 1, __v: 1 },
+      $push: { reportVersions: {
+        version,
+        kind: 'final',
+        reason: '',
+        releasedAt,
+        releasedBy: req.user.id,
+        contentHash,
+        snapshot
+      } }
+    }, { new: true, runValidators: true, session });
+    if (!updated) return { result: null };
+    return {
+      result: updated,
+      event: {
+        action: 'report.released', entityType: 'report', entityId: order.id, targetLabel: order.orderNumber,
+        metadata: { orderNumber: order.orderNumber, reportVersion: version, contentHash }
+      }
+    };
   });
+  if (!item) return res.status(409).json({ message: 'The report changed while it was being released. Reload the order.' });
   res.json({ item });
 });
 

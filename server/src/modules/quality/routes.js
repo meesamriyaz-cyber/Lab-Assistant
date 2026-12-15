@@ -4,7 +4,7 @@ import QualityControl from '../../models/QualityControl.js';
 import QualityRecord from '../../models/QualityRecord.js';
 import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
@@ -112,30 +112,35 @@ router.post('/controls', allowRoles('owner', 'admin', 'lab_technician'), async (
 
   let item;
   try {
-    item = await QualityControl.create({
-      ...scope,
-      analyteCode: analyte.code,
-      analyteName: analyte.name,
-      resultType: analyte.resultType,
-      unit: analyte.unit,
-      options: analyte.options,
-      expectedValue: analyte.resultType === 'numeric' ? '' : expectedValue,
-      expectedLow: analyte.resultType === 'numeric' ? expectedLow : null,
-      expectedHigh: analyte.resultType === 'numeric' ? expectedHigh : null,
-      validityHours: parsed.data.validityHours,
-      version: (latest?.version || 0) + 1,
-      status: 'pending_review',
-      createdBy: req.user.id
+    item = await runAuditedMutation(req.user, async session => {
+      const [created] = await QualityControl.create([{
+        ...scope,
+        analyteCode: analyte.code,
+        analyteName: analyte.name,
+        resultType: analyte.resultType,
+        unit: analyte.unit,
+        options: analyte.options,
+        expectedValue: analyte.resultType === 'numeric' ? '' : expectedValue,
+        expectedLow: analyte.resultType === 'numeric' ? expectedLow : null,
+        expectedHigh: analyte.resultType === 'numeric' ? expectedHigh : null,
+        validityHours: parsed.data.validityHours,
+        version: (latest?.version || 0) + 1,
+        status: 'pending_review',
+        createdBy: req.user.id
+      }], { session });
+      return {
+        result: created,
+        event: {
+          action: 'quality.control_created', entityType: 'quality', entityId: created.id, targetLabel: created.controlName,
+          metadata: { code: created.analyteCode, version: created.version, qualityStatus: created.status }
+        }
+      };
     });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: 'A control definition with this lot was added at the same time. Reload the control list.' });
     throw error;
   }
   await item.populate(populateControl);
-  await recordAuditEvent(req.user, {
-    action: 'quality.control_created', entityType: 'quality', entityId: item.id, targetLabel: item.controlName,
-    metadata: { code: item.analyteCode, version: item.version, qualityStatus: item.status }
-  });
   res.status(201).json({ item });
 });
 
@@ -150,24 +155,31 @@ router.patch('/controls/:controlId/review', allowRoles(...reviewerRoles), async 
 
   const status = parsed.data.decision;
   const reviewedAt = new Date();
-  const updated = await QualityControl.findOneAndUpdate(
-    { _id: item._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: 'pending_review', createdBy: { $ne: req.user.id } },
-    {
-      $set: {
-        status,
-        reviewNote: parsed.data.note,
-        approvedBy: status === 'approved' ? req.user.id : null,
-        approvedAt: status === 'approved' ? reviewedAt : null
+  const updated = await runAuditedMutation(req.user, async session => {
+    const reviewed = await QualityControl.findOneAndUpdate(
+      { _id: item._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: 'pending_review', createdBy: { $ne: req.user.id } },
+      {
+        $set: {
+          status,
+          reviewNote: parsed.data.note,
+          approvedBy: status === 'approved' ? req.user.id : null,
+          approvedAt: status === 'approved' ? reviewedAt : null
+        }
+      },
+      { new: true, runValidators: true, session }
+    );
+    if (!reviewed) return { result: null };
+    return {
+      result: reviewed,
+      event: {
+        action: status === 'approved' ? 'quality.control_approved' : 'quality.control_rejected',
+        entityType: 'quality', entityId: reviewed.id, targetLabel: reviewed.controlName,
+        metadata: { code: reviewed.analyteCode, version: reviewed.version, qualityStatus: status, decision: status }
       }
-    },
-    { new: true, runValidators: true }
-  ).populate(populateControl);
-  if (!updated) return res.status(409).json({ message: 'The control definition changed while it was being reviewed. Reload and try again.' });
-  await recordAuditEvent(req.user, {
-    action: status === 'approved' ? 'quality.control_approved' : 'quality.control_rejected',
-    entityType: 'quality', entityId: updated.id, targetLabel: updated.controlName,
-    metadata: { code: updated.analyteCode, version: updated.version, qualityStatus: status, decision: status }
+    };
   });
+  if (!updated) return res.status(409).json({ message: 'The control definition changed while it was being reviewed. Reload and try again.' });
+  await updated.populate(populateControl);
   res.json({ item: updated });
 });
 
@@ -175,16 +187,23 @@ router.post('/controls/:controlId/retire', allowRoles(...reviewerRoles), async (
   if (!objectId.safeParse(req.params.controlId).success) return res.status(400).json({ message: 'Control definition ID is invalid.' });
   const parsed = retirementSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Enter why this control lot is being retired.' });
-  const item = await QualityControl.findOneAndUpdate(
-    { _id: req.params.controlId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: 'approved' },
-    { $set: { status: 'retired', retiredBy: req.user.id, retiredAt: new Date(), retirementReason: parsed.data.reason } },
-    { new: true, runValidators: true }
-  ).populate(populateControl);
-  if (!item) return res.status(409).json({ message: 'Only an approved control definition can be retired.' });
-  await recordAuditEvent(req.user, {
-    action: 'quality.control_retired', entityType: 'quality', entityId: item.id, targetLabel: item.controlName,
-    metadata: { code: item.analyteCode, version: item.version, qualityStatus: item.status }
+  const item = await runAuditedMutation(req.user, async session => {
+    const retired = await QualityControl.findOneAndUpdate(
+      { _id: req.params.controlId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: 'approved' },
+      { $set: { status: 'retired', retiredBy: req.user.id, retiredAt: new Date(), retirementReason: parsed.data.reason } },
+      { new: true, runValidators: true, session }
+    );
+    if (!retired) return { result: null };
+    return {
+      result: retired,
+      event: {
+        action: 'quality.control_retired', entityType: 'quality', entityId: retired.id, targetLabel: retired.controlName,
+        metadata: { code: retired.analyteCode, version: retired.version, qualityStatus: retired.status }
+      }
+    };
   });
+  if (!item) return res.status(409).json({ message: 'Only an approved control definition can be retired.' });
+  await item.populate(populateControl);
   res.json({ item });
 });
 
@@ -239,39 +258,44 @@ router.post('/records', allowRoles('owner', 'admin', 'lab_technician'), async (r
   const analyte = test?.analytes.id(control.analyteDefinitionId);
   const validityHours = Math.min(control.validityHours, analyte?.qualityValidityHours || control.validityHours);
   const validUntil = new Date(performedAt.getTime() + validityHours * 60 * 60 * 1000);
-  const item = await QualityRecord.create({
-    branchId,
-    isDemo: isDemoUser(req.user),
-    controlDefinition: control._id,
-    controlDefinitionVersion: control.version,
-    test: control.test,
-    testVersion: control.testVersion,
-    analyteDefinitionId: control.analyteDefinitionId,
-    analyteCode: control.analyteCode,
-    analyteName: control.analyteName,
-    resultType: control.resultType,
-    unit: control.unit,
-    instrument: control.instrument,
-    controlName: control.controlName,
-    lotNumber: control.lotNumber,
-    observedValue,
-    expectedValue: control.expectedValue,
-    expectedLow: control.expectedLow,
-    expectedHigh: control.expectedHigh,
-    status: passed ? 'passed' : 'failed',
-    reviewStatus: 'pending',
-    performedAt,
-    validUntil,
-    actionTaken: parsed.data.actionTaken,
-    recordedBy: req.user.id
+  const item = await runAuditedMutation(req.user, async session => {
+    const [created] = await QualityRecord.create([{
+      branchId,
+      isDemo: isDemoUser(req.user),
+      controlDefinition: control._id,
+      controlDefinitionVersion: control.version,
+      test: control.test,
+      testVersion: control.testVersion,
+      analyteDefinitionId: control.analyteDefinitionId,
+      analyteCode: control.analyteCode,
+      analyteName: control.analyteName,
+      resultType: control.resultType,
+      unit: control.unit,
+      instrument: control.instrument,
+      controlName: control.controlName,
+      lotNumber: control.lotNumber,
+      observedValue,
+      expectedValue: control.expectedValue,
+      expectedLow: control.expectedLow,
+      expectedHigh: control.expectedHigh,
+      status: passed ? 'passed' : 'failed',
+      reviewStatus: 'pending',
+      performedAt,
+      validUntil,
+      actionTaken: parsed.data.actionTaken,
+      recordedBy: req.user.id
+    }], { session });
+    return {
+      result: created,
+      event: {
+        action: 'quality.recorded', entityType: 'quality', entityId: created.id, targetLabel: control.analyteCode,
+        metadata: { code: created.analyteCode, version: created.testVersion, qualityStatus: created.status }
+      }
+    };
   });
   await item.populate('test', 'code name');
   await item.populate('recordedBy', 'name');
   await item.populate('controlDefinition', 'controlName lotNumber version status');
-  await recordAuditEvent(req.user, {
-    action: 'quality.recorded', entityType: 'quality', entityId: item.id, targetLabel: item.test.code,
-    metadata: { code: item.analyteCode, version: item.testVersion, qualityStatus: item.status }
-  });
   res.status(201).json({ item });
 });
 
@@ -281,21 +305,31 @@ router.patch('/records/:recordId/review', allowRoles(...reviewerRoles), async (r
   if (!parsed.success) return res.status(400).json({ message: 'Choose a review decision and add a reason when rejecting a QC observation.' });
   const filter = { _id: req.params.recordId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), reviewStatus: 'pending', recordedBy: { $ne: req.user.id } };
   const reviewedAt = new Date();
-  const item = await QualityRecord.findOneAndUpdate(filter, {
-    $set: {
-      reviewStatus: parsed.data.decision,
-      reviewNote: parsed.data.note,
-      reviewedBy: req.user.id,
-      reviewedAt
-    }
-  }, { new: true, runValidators: true })
-    .populate('test', 'code name').populate('recordedBy', 'name').populate('reviewedBy', 'name')
-    .populate('controlDefinition', 'controlName lotNumber version status');
-  if (!item) return res.status(409).json({ message: 'This QC record is missing, already reviewed, or was recorded by the reviewer.' });
-  await recordAuditEvent(req.user, {
-    action: 'quality.reviewed', entityType: 'quality', entityId: item.id, targetLabel: item.controlName,
-    metadata: { code: item.analyteCode, qualityStatus: item.status, decision: parsed.data.decision }
+  const item = await runAuditedMutation(req.user, async session => {
+    const reviewed = await QualityRecord.findOneAndUpdate(filter, {
+      $set: {
+        reviewStatus: parsed.data.decision,
+        reviewNote: parsed.data.note,
+        reviewedBy: req.user.id,
+        reviewedAt
+      }
+    }, { new: true, runValidators: true, session });
+    if (!reviewed) return { result: null };
+    return {
+      result: reviewed,
+      event: {
+        action: 'quality.reviewed', entityType: 'quality', entityId: reviewed.id, targetLabel: reviewed.controlName,
+        metadata: { code: reviewed.analyteCode, qualityStatus: reviewed.status, decision: parsed.data.decision }
+      }
+    };
   });
+  if (!item) return res.status(409).json({ message: 'This QC record is missing, already reviewed, or was recorded by the reviewer.' });
+  await item.populate([
+    { path: 'test', select: 'code name' },
+    { path: 'recordedBy', select: 'name' },
+    { path: 'reviewedBy', select: 'name' },
+    { path: 'controlDefinition', select: 'controlName lotNumber version status' }
+  ]);
   res.json({ item });
 });
 

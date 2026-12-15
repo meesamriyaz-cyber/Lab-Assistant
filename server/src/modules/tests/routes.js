@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
 const router = Router();
@@ -95,10 +95,17 @@ router.post('/', allowRoles('owner', 'admin'), async (req, res) => {
   const parsed = testSchema.safeParse(req.body);
   if (!parsed.success) return validationResponse(res, parsed.error);
   try {
-    const item = await Test.create({ ...parsed.data, isDemo: isDemoUser(req.user), createdBy: req.user.id, updatedBy: req.user.id });
-    await recordAuditEvent(req.user, {
-      action: 'test.created', entityType: 'test', entityId: item.id, targetLabel: item.code,
-      metadata: { code: item.code, version: item.version }
+    const item = await runAuditedMutation(req.user, async session => {
+      const [created] = await Test.create([{
+        ...parsed.data, isDemo: isDemoUser(req.user), createdBy: req.user.id, updatedBy: req.user.id
+      }], { session });
+      return {
+        result: created,
+        event: {
+          action: 'test.created', entityType: 'test', entityId: created.id, targetLabel: created.code,
+          metadata: { code: created.code, version: created.version }
+        }
+      };
     });
     return res.status(201).json({ item });
   } catch (error) {
@@ -111,15 +118,21 @@ router.patch('/:id', allowRoles('owner', 'admin'), async (req, res) => {
   const parsed = testSchema.safeParse(req.body);
   if (!parsed.success) return validationResponse(res, parsed.error);
   try {
-    const item = await Test.findOneAndUpdate({ _id: req.params.id, ...demoScopeFor(req.user) }, {
-      $set: { ...parsed.data, updatedBy: req.user.id },
-      $inc: { version: 1 }
-    }, { new: true, runValidators: true });
-    if (!item) return res.status(404).json({ message: 'Test not found.' });
-    await recordAuditEvent(req.user, {
-      action: 'test.updated', entityType: 'test', entityId: item.id, targetLabel: item.code,
-      metadata: { code: item.code, version: item.version }
+    const item = await runAuditedMutation(req.user, async session => {
+      const updated = await Test.findOneAndUpdate({ _id: req.params.id, ...demoScopeFor(req.user) }, {
+        $set: { ...parsed.data, updatedBy: req.user.id },
+        $inc: { version: 1 }
+      }, { new: true, runValidators: true, session });
+      if (!updated) return { result: null };
+      return {
+        result: updated,
+        event: {
+          action: 'test.updated', entityType: 'test', entityId: updated.id, targetLabel: updated.code,
+          metadata: { code: updated.code, version: updated.version }
+        }
+      };
     });
+    if (!item) return res.status(404).json({ message: 'Test not found.' });
     return res.json({ item });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: 'That test code is already in use.' });

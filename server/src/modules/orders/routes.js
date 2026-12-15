@@ -6,7 +6,7 @@ import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { nextOrderNumber } from './numbering.js';
 import { snapshotTest } from './snapshots.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
@@ -61,40 +61,45 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
   const branchId = branchIdFor(req.user);
   const orderNumber = await nextOrderNumber(undefined, branchId, createdAt);
   items.forEach((item, index) => { item.barcode = `${orderNumber}-${String(index + 1).padStart(2, '0')}`; });
-  const order = await LabOrder.create({
-    branchId,
-    isDemo: isDemoUser(req.user),
-    orderNumber,
-    patient: patient.id,
-    patientSnapshot: {
-      patientCode: patient.patientCode,
-      firstName: patient.firstName,
-      lastName: patient.lastName,
-      dateOfBirth: patient.dateOfBirth || null,
-      sex: patient.sex || 'unspecified',
-      phone: patient.phone || ''
-    },
-    items,
-    totalAmount: items.reduce((sum, item) => sum + item.price, 0),
-    billing: {
-      invoiceNumber: `INV-${orderNumber}`,
-      status: totalAmount === 0 ? 'paid' : 'unpaid',
-      issuedAt: createdAt,
-      lines: items.map(item => ({ code: item.code, name: item.name, amount: item.price })),
-      totalAmount,
-      paidAmount: 0,
-      refundedAmount: 0,
-      balanceDue: totalAmount
-    },
-    paymentStatus: totalAmount === 0 ? 'paid' : 'unpaid',
-    notes: parsed.data.notes,
-    createdBy: req.user.id
+  const order = await runAuditedMutation(req.user, async session => {
+    const [created] = await LabOrder.create([{
+      branchId,
+      isDemo: isDemoUser(req.user),
+      orderNumber,
+      patient: patient.id,
+      patientSnapshot: {
+        patientCode: patient.patientCode,
+        firstName: patient.firstName,
+        lastName: patient.lastName,
+        dateOfBirth: patient.dateOfBirth || null,
+        sex: patient.sex || 'unspecified',
+        phone: patient.phone || ''
+      },
+      items,
+      totalAmount: items.reduce((sum, item) => sum + item.price, 0),
+      billing: {
+        invoiceNumber: `INV-${orderNumber}`,
+        status: totalAmount === 0 ? 'paid' : 'unpaid',
+        issuedAt: createdAt,
+        lines: items.map(item => ({ code: item.code, name: item.name, amount: item.price })),
+        totalAmount,
+        paidAmount: 0,
+        refundedAmount: 0,
+        balanceDue: totalAmount
+      },
+      paymentStatus: totalAmount === 0 ? 'paid' : 'unpaid',
+      notes: parsed.data.notes,
+      createdBy: req.user.id
+    }], { session });
+    return {
+      result: created,
+      event: {
+        action: 'order.created', entityType: 'order', entityId: created.id, targetLabel: created.orderNumber,
+        metadata: { orderNumber: created.orderNumber, testCount: created.items.length, invoiceNumber: created.billing.invoiceNumber }
+      }
+    };
   });
   await order.populate('patient', 'patientCode firstName lastName phone');
-  await recordAuditEvent(req.user, {
-    action: 'order.created', entityType: 'order', entityId: order.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, testCount: order.items.length, invoiceNumber: order.billing.invoiceNumber }
-  });
   res.status(201).json({ item: order });
 });
 
@@ -123,7 +128,7 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
     return res.status(409).json({ message: 'Record a refund or receipt reversal before cancelling an order with collected payment.' });
   }
   if (parsed.data.status === 'cancelled') {
-    const filter = { _id: order._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: order.status };
+    const filter = { _id: order._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: order.status, __v: order.__v };
     const set = { status: 'cancelled' };
     if (order.billing) {
       filter['billing.balanceDue'] = order.billing.balanceDue;
@@ -132,13 +137,19 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
       set['billing.status'] = 'void';
       set['billing.balanceDue'] = 0;
     }
-    const updated = await LabOrder.findOneAndUpdate(filter, { $set: set }, { new: true });
+    const updated = await runAuditedMutation(req.user, async session => {
+      const item = await LabOrder.findOneAndUpdate(filter, { $set: set, $inc: { __v: 1 } }, { new: true, session });
+      if (!item) return { result: null };
+      return {
+        result: item,
+        event: {
+          action: 'order.status_changed', entityType: 'order', entityId: item.id, targetLabel: item.orderNumber,
+          metadata: { orderNumber: item.orderNumber, fromStatus, toStatus: 'cancelled' }
+        }
+      };
+    });
     if (!updated) return res.status(409).json({ message: 'The order or invoice changed. Reload it before cancelling.' });
     await updated.populate('patient', 'patientCode firstName lastName phone');
-    await recordAuditEvent(req.user, {
-      action: 'order.status_changed', entityType: 'order', entityId: updated.id, targetLabel: updated.orderNumber,
-      metadata: { orderNumber: updated.orderNumber, fromStatus, toStatus: 'cancelled' }
-    });
     return res.json({ item: updated });
   }
   if (parsed.data.status === 'collected') {
@@ -164,13 +175,25 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
     }
   }
   order.status = parsed.data.status;
-  await order.save();
-  await order.populate('patient', 'patientCode firstName lastName phone');
-  await recordAuditEvent(req.user, {
-    action: 'order.status_changed', entityType: 'order', entityId: order.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, fromStatus, toStatus: order.status }
+  const updated = await runAuditedMutation(req.user, async session => {
+    const item = await LabOrder.findOneAndUpdate({
+      _id: order._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: fromStatus, __v: order.__v
+    }, {
+      $set: { status: order.status, items: order.items.map(entry => entry.toObject({ depopulate: true })) },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session });
+    if (!item) return { result: null };
+    return {
+      result: item,
+      event: {
+        action: 'order.status_changed', entityType: 'order', entityId: item.id, targetLabel: item.orderNumber,
+        metadata: { orderNumber: item.orderNumber, fromStatus, toStatus: item.status }
+      }
+    };
   });
-  res.json({ item: order });
+  if (!updated) return res.status(409).json({ message: 'The order changed while its status was being updated. Reload and try again.' });
+  await updated.populate('patient', 'patientCode firstName lastName phone');
+  res.json({ item: updated });
 });
 
 router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'receptionist', 'lab_technician'), async (req, res) => {
@@ -195,6 +218,7 @@ router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'recept
     return res.status(409).json({ message: `Cannot move a specimen from ${item.specimenStatus} to ${nextStatus}.` });
   }
   const fromSpecimenStatus = item.specimenStatus;
+  const fromOrderStatus = order.status;
   const eventStatus = item.specimenStatus === 'rejected' && nextStatus === 'collected' ? 'recollected' : nextStatus;
   item.specimenStatus = nextStatus;
   item.specimenStatusChangedAt = new Date();
@@ -203,13 +227,25 @@ router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'recept
   item.specimenEvents.push({ status: eventStatus, note: parsed.data.note, changedBy: req.user.id });
   if (nextStatus === 'received') order.status = 'processing';
   else if (['registered', 'collected'].includes(order.status)) order.status = 'collected';
-  await order.save();
-  await order.populate('patient', 'patientCode firstName lastName phone');
-  await recordAuditEvent(req.user, {
-    action: 'specimen.status_changed', entityType: 'specimen', entityId: item.id, targetLabel: order.orderNumber,
-    metadata: { orderNumber: order.orderNumber, fromStatus: fromSpecimenStatus, specimenStatus: eventStatus }
+  const updated = await runAuditedMutation(req.user, async session => {
+    const saved = await LabOrder.findOneAndUpdate({
+      _id: order._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: fromOrderStatus, __v: order.__v
+    }, {
+      $set: { status: order.status, items: order.items.map(entry => entry.toObject({ depopulate: true })) },
+      $inc: { __v: 1 }
+    }, { new: true, runValidators: true, session });
+    if (!saved) return { result: null };
+    return {
+      result: saved,
+      event: {
+        action: 'specimen.status_changed', entityType: 'specimen', entityId: item.id, targetLabel: order.orderNumber,
+        metadata: { orderNumber: order.orderNumber, fromStatus: fromSpecimenStatus, specimenStatus: eventStatus }
+      }
+    };
   });
-  res.json({ item: order });
+  if (!updated) return res.status(409).json({ message: 'The order changed while the specimen was being updated. Reload and try again.' });
+  await updated.populate('patient', 'patientCode firstName lastName phone');
+  res.json({ item: updated });
 });
 
 export default router;

@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import User from '../../models/User.js';
 import { allowRoles } from '../../middleware/auth.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
@@ -30,17 +30,22 @@ router.post('/', async (req, res) => {
     return res.status(403).json({ message: 'Only an owner can create another owner account.' });
   }
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
-  const item = await User.create({
-    name: parsed.data.name,
-    email: parsed.data.email,
-    role: parsed.data.role,
-    branchId: branchIdFor(req.user),
-    isDemo: isDemoUser(req.user),
-    passwordHash
-  });
-  await recordAuditEvent(req.user, {
-    action: 'staff.created', entityType: 'staff', entityId: item.id,
-    metadata: { role: item.role, isActive: item.isActive }
+  const item = await runAuditedMutation(req.user, async session => {
+    const [created] = await User.create([{
+      name: parsed.data.name,
+      email: parsed.data.email,
+      role: parsed.data.role,
+      branchId: branchIdFor(req.user),
+      isDemo: isDemoUser(req.user),
+      passwordHash
+    }], { session });
+    return {
+      result: created,
+      event: {
+        action: 'staff.created', entityType: 'staff', entityId: created.id,
+        metadata: { role: created.role, isActive: created.isActive }
+      }
+    };
   });
   res.status(201).json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, branchId: item.branchId, isActive: item.isActive, createdAt: item.createdAt } });
 });
@@ -60,13 +65,21 @@ router.patch('/:id/status', async (req, res) => {
     const activeOwners = await User.countDocuments({ branchId: branchIdFor(req.user), ...demoScopeFor(req.user), role: 'owner', isActive: true });
     if (activeOwners <= 1) return res.status(409).json({ message: 'The centre must keep at least one active owner account.' });
   }
-  item.isActive = parsed.data.isActive;
-  await item.save();
-  await recordAuditEvent(req.user, {
-    action: 'staff.status_changed', entityType: 'staff', entityId: item.id,
-    metadata: { role: item.role, isActive: item.isActive }
+  const updated = await runAuditedMutation(req.user, async session => {
+    const saved = await User.findOneAndUpdate({
+      _id: item._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), isActive: item.isActive
+    }, { $set: { isActive: parsed.data.isActive } }, { new: true, runValidators: true, session });
+    if (!saved) return { result: null };
+    return {
+      result: saved,
+      event: {
+        action: 'staff.status_changed', entityType: 'staff', entityId: saved.id,
+        metadata: { role: saved.role, isActive: saved.isActive }
+      }
+    };
   });
-  res.json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, branchId: item.branchId, isActive: item.isActive, createdAt: item.createdAt } });
+  if (!updated) return res.status(409).json({ message: 'The staff account changed while its status was being updated. Reload and try again.' });
+  res.json({ item: { id: updated.id, name: updated.name, email: updated.email, role: updated.role, branchId: updated.branchId, isActive: updated.isActive, createdAt: updated.createdAt } });
 });
 
 export default router;

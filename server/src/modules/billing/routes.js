@@ -4,7 +4,7 @@ import { z } from 'zod';
 import LabOrder from '../../models/LabOrder.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { nextReceiptNumber } from './numbering.js';
-import { recordAuditEvent } from '../audit/events.js';
+import { runAuditedMutation } from '../audit/transactions.js';
 import { branchIdFor } from '../../config/branch.js';
 import { demoScopeFor } from '../../config/demo.js';
 
@@ -92,24 +92,31 @@ router.post('/invoices/:orderId/payments', allowRoles(...manageRoles), async (re
     };
     const nextBalance = roundMoney(balanceDue - transaction.amount);
     const status = nextBalance === 0 ? 'paid' : 'partial';
-    const item = await LabOrder.findOneAndUpdate({
-      _id: order._id,
-      branchId: order.branchId,
-      ...demoScopeFor(req.user),
-      status: { $ne: 'cancelled' },
-      'billing.status': { $ne: 'void' },
-      'billing.balanceDue': balanceDue
-    }, {
-      $inc: { 'billing.paidAmount': transaction.amount, 'billing.balanceDue': -transaction.amount },
-      $set: { 'billing.status': status, paymentStatus: status },
-      $push: { 'billing.transactions': transaction }
-    }, { new: true, runValidators: true });
+    const item = await runAuditedMutation(req.user, async session => {
+      const updated = await LabOrder.findOneAndUpdate({
+        _id: order._id,
+        branchId: order.branchId,
+        ...demoScopeFor(req.user),
+        status: { $ne: 'cancelled' },
+        'billing.status': { $ne: 'void' },
+        'billing.balanceDue': balanceDue,
+        __v: order.__v
+      }, {
+        $inc: { 'billing.paidAmount': transaction.amount, 'billing.balanceDue': -transaction.amount, __v: 1 },
+        $set: { 'billing.status': status, paymentStatus: status },
+        $push: { 'billing.transactions': transaction }
+      }, { new: true, runValidators: true, session });
+      if (!updated) return { result: null };
+      return {
+        result: updated,
+        event: {
+          action: 'payment.recorded', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
+          metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
+        }
+      };
+    });
     if (item) {
       await item.populate('billing.transactions.recordedBy', 'name');
-      await recordAuditEvent(req.user, {
-        action: 'payment.recorded', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
-        metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
-      });
       return res.status(201).json({ item, transaction: item.billing.transactions.id(transaction._id) });
     }
   }
@@ -149,23 +156,30 @@ router.post('/invoices/:orderId/refunds', allowRoles(...manageRoles), async (req
     const nextRefunded = roundMoney(refundedAmount + transaction.amount);
     const nextBalance = roundMoney(balanceDue + transaction.amount);
     const status = invoiceStatus(order.billing.totalAmount, order.billing.paidAmount, nextRefunded);
-    const item = await LabOrder.findOneAndUpdate({
-      _id: order._id,
-      branchId: order.branchId,
-      ...demoScopeFor(req.user),
-      'billing.balanceDue': balanceDue,
-      'billing.refundedAmount': refundedAmount
-    }, {
-      $inc: { 'billing.refundedAmount': transaction.amount, 'billing.balanceDue': transaction.amount },
-      $set: { 'billing.status': status, paymentStatus: status },
-      $push: { 'billing.transactions': transaction }
-    }, { new: true, runValidators: true });
+    const item = await runAuditedMutation(req.user, async session => {
+      const updated = await LabOrder.findOneAndUpdate({
+        _id: order._id,
+        branchId: order.branchId,
+        ...demoScopeFor(req.user),
+        'billing.balanceDue': balanceDue,
+        'billing.refundedAmount': refundedAmount,
+        __v: order.__v
+      }, {
+        $inc: { 'billing.refundedAmount': transaction.amount, 'billing.balanceDue': transaction.amount, __v: 1 },
+        $set: { 'billing.status': status, paymentStatus: status },
+        $push: { 'billing.transactions': transaction }
+      }, { new: true, runValidators: true, session });
+      if (!updated) return { result: null };
+      return {
+        result: updated,
+        event: {
+          action: 'refund.recorded', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
+          metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
+        }
+      };
+    });
     if (item) {
       await item.populate('billing.transactions.recordedBy', 'name');
-      await recordAuditEvent(req.user, {
-        action: 'refund.recorded', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
-        metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
-      });
       return res.status(201).json({ item, transaction: item.billing.transactions.id(transaction._id) });
     }
   }
@@ -202,24 +216,31 @@ router.post('/invoices/:orderId/reversals', allowRoles('owner', 'admin'), async 
     const nextRefunded = roundMoney(refundedAmount + transaction.amount);
     const nextBalance = roundMoney(balanceDue + transaction.amount);
     const status = invoiceStatus(order.billing.totalAmount, order.billing.paidAmount, nextRefunded);
-    const item = await LabOrder.findOneAndUpdate({
-      _id: order._id,
-      branchId: order.branchId,
-      ...demoScopeFor(req.user),
-      'billing.balanceDue': balanceDue,
-      'billing.refundedAmount': refundedAmount,
-      'billing.transactions': { $not: { $elemMatch: { againstTransaction: original._id } } }
-    }, {
-      $inc: { 'billing.refundedAmount': transaction.amount, 'billing.balanceDue': transaction.amount },
-      $set: { 'billing.status': status, paymentStatus: status },
-      $push: { 'billing.transactions': transaction }
-    }, { new: true, runValidators: true });
+    const item = await runAuditedMutation(req.user, async session => {
+      const updated = await LabOrder.findOneAndUpdate({
+        _id: order._id,
+        branchId: order.branchId,
+        ...demoScopeFor(req.user),
+        'billing.balanceDue': balanceDue,
+        'billing.refundedAmount': refundedAmount,
+        'billing.transactions': { $not: { $elemMatch: { againstTransaction: original._id } } },
+        __v: order.__v
+      }, {
+        $inc: { 'billing.refundedAmount': transaction.amount, 'billing.balanceDue': transaction.amount, __v: 1 },
+        $set: { 'billing.status': status, paymentStatus: status },
+        $push: { 'billing.transactions': transaction }
+      }, { new: true, runValidators: true, session });
+      if (!updated) return { result: null };
+      return {
+        result: updated,
+        event: {
+          action: 'payment.reversed', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
+          metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
+        }
+      };
+    });
     if (item) {
       await item.populate('billing.transactions.recordedBy', 'name');
-      await recordAuditEvent(req.user, {
-        action: 'payment.reversed', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
-        metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
-      });
       return res.status(201).json({ item, transaction: item.billing.transactions.id(transaction._id) });
     }
   }
