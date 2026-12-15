@@ -3,7 +3,7 @@ import AuditEvent from '../../models/AuditEvent.js';
 const allowedMetadata = new Set([
   'orderNumber', 'invoiceNumber', 'receiptNumber', 'code', 'status', 'fromStatus', 'toStatus',
   'changedCount', 'reportVersion', 'contentHash', 'role', 'isActive', 'paymentMethod',
-  'amount', 'resultCount', 'testCount', 'specimenStatus', 'qualityStatus', 'version'
+  'amount', 'resultCount', 'testCount', 'specimenStatus', 'qualityStatus', 'version', 'controlVersion', 'decision'
 ]);
 
 function safeMetadata(metadata = {}) {

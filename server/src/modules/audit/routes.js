@@ -11,6 +11,7 @@ const querySchema = z.object({
     'auth.login', 'patient.created', 'test.created', 'test.updated', 'order.created', 'order.status_changed',
     'specimen.status_changed', 'results.saved', 'critical_result.communicated', 'report.released',
     'report.corrected', 'payment.recorded', 'refund.recorded', 'payment.reversed', 'quality.recorded',
+    'quality.control_created', 'quality.control_approved', 'quality.control_rejected', 'quality.control_retired', 'quality.reviewed',
     'staff.created', 'staff.status_changed'
   ]).optional(),
   entityType: z.enum(['patient', 'test', 'order', 'specimen', 'result', 'report', 'invoice', 'quality', 'staff']).optional(),
@@ -19,7 +20,7 @@ const querySchema = z.object({
   to: z.iso.datetime().optional(),
   q: z.string().trim().max(120).optional()
 }).superRefine((query, context) => {
-  if (query.from && query.to && query.from > query.to) {
+  if (query.from && query.to && new Date(query.from) > new Date(query.to)) {
     context.addIssue({ code: 'custom', path: ['to'], message: 'The end time must not precede the start time.' });
   }
 });

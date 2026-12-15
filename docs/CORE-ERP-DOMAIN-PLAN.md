@@ -8,9 +8,9 @@ Clinical values and policies are laboratory-owned configuration. The application
 
 ## Current code status
 
-The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, manual QC observations with a configurable release hold, order invoice snapshots, append-only payment/refund/reversal entries with receipt numbers, immutable report snapshots with correction history and integrity hashes, and a read-only audit feed for key workflow events. These are the first workflow slices, not a production deployment.
+The starter currently implements authentication and basic role checks, patient registration, a versioned test catalog with analyte/range setup, order-time snapshots, specimen events, draft result entry and history, critical-result acknowledgements, reviewer release, browser print output, versioned QC control definitions with separate approval and observation review, order invoice snapshots, append-only payment/refund/reversal entries with receipt numbers, immutable report snapshots with correction history and integrity hashes, and a read-only audit feed for key workflow events. These are the first workflow slices, not a production deployment.
 
-Next core work is approved QC control definitions and reviewer workflow, retained signed PDF artifacts, branch-scoped authorization, and durable audit delivery through an outbox or transaction strategy. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
+Next core work is retained signed PDF artifacts, branch-scoped authorization, and durable audit delivery through an outbox or transaction strategy. Production rollout also requires lab-approved catalog/tax data, access/retention review, backup restoration practice, concurrency/permission review, and printer trials.
 
 ## Module boundaries
 
@@ -39,7 +39,8 @@ Each backend module owns its routes, validation, services, and persistence chang
 - **OrderItem:** test-definition ID and version, price snapshot, specimen requirements, and analyte snapshots. Later catalog edits never rewrite an existing order.
 - **ResultValue:** entered value, unit/range snapshot, flag derived only from the selected lab-approved range, comment, entered-by/time, and prior-value history.
 - **Specimen:** barcode, specimen type/container, collection/receipt times, status, rejection/recollection reason, and staff event history.
-- **QualityRecord:** control/material lot, method/instrument, observed value, expected limits from the lab, status, corrective action, and reviewer.
+- **QualityControl:** branch, test/analyte version, material and lot, method/instrument, expected limits, validity, version, creator, independent approver, and retirement history.
+- **QualityRecord:** approved control-version reference, observed value, expected-limit snapshot, pass/fail status, corrective action, independent reviewer, and validity period.
 - **ReportVersion:** immutable report number/version, final result snapshot, signer, release time, correction reason when applicable, and artifact location/hash.
 - **Invoice/Payment:** amount snapshot, line items, receipt number, allocations, method, reversals, and cashier history.
 - **AuditEvent:** actor, action, target, timestamp, and allow-listed metadata; never store passwords, bearer tokens, result values, or unnecessary patient data in logs. Report-specific correction reasons stay in the version record.
@@ -50,7 +51,7 @@ Each backend module owns its routes, validation, services, and persistence chang
 2. The system snapshots the applicable catalog version, price, patient demographics, specimen requirements, and ranges onto the order.
 3. Accessioning creates the branch/date sequence and printable specimen labels. Collection, receipt, rejection, and recollection are recorded as explicit events.
 4. Technicians enter each required analyte value. Configured type/option checks run on save; numeric flags use only the order's range snapshot. Missing or rejected specimens block finalization.
-5. Configured QC holds and unresolved critical-value acknowledgements block report release. A lab-authorized reviewer signs off the complete result set.
+5. Every active QC control definition is independently approved. Observations stay pending until a different reviewer accepts or rejects them; only an accepted passing observation valid at result-entry time satisfies the QC hold. Unresolved critical-value acknowledgements also block release. A lab-authorized reviewer signs off the complete result set.
 6. Finalization creates a locked report version and audit event. Corrections create a new version with a reason; the old version remains retrievable.
 7. The report is rendered for A4 printing/PDF with centre details, patient and accession details, specimen/timing, results, units/ranges/flags, methods where configured, and authorized sign-off.
 8. Billing creates receipts from order price snapshots. Refunds and reversals are recorded as new events; finalized financial records are not silently overwritten.
@@ -79,7 +80,11 @@ All endpoints are authenticated and role-checked. List endpoints use bounded pag
 | `POST /api/billing/invoices/:orderId/payments` | Record payment and receipt |
 | `POST /api/billing/invoices/:orderId/refunds` | Record a refund against a receipt |
 | `POST /api/billing/invoices/:orderId/reversals` | Record an authorized receipt reversal |
-| `GET/POST /api/quality/records` | Record and review internal QC |
+| `GET/POST /api/quality/controls` | List and submit versioned internal QC definitions |
+| `PATCH /api/quality/controls/:id/review` | Independently approve or reject a control definition |
+| `POST /api/quality/controls/:id/retire` | Retire a control lot with a reason |
+| `GET/POST /api/quality/records` | List QC observations and record one against an approved control |
+| `PATCH /api/quality/records/:id/review` | Independently accept or reject a QC observation |
 | `GET /api/audit` | Authorized audit search |
 
 ## Delivery phases
@@ -94,6 +99,6 @@ All endpoints are authenticated and role-checked. List endpoints use bounded pag
 ## Production gates
 
 - Lab owner/qualified reviewer signs off catalog data, reference intervals, critical limits, calculation rules, QC policies, report text, and signer policy.
-- Unique indexes, authorization checks, audit records, input limits, rate limits, backups, restore rehearsal, alerting, and retention/deletion process are in place.
+- Unique indexes, branch-scoped authorization checks, durable audit records, input limits, rate limits, backups, restore rehearsal, alerting, and retention/deletion process are in place.
 - Reports are versioned and traceable to the exact catalog/range version and reviewer.
 - Legal/quality review confirms applicable establishment requirements, privacy obligations, and any accreditation scope before live patient data is used.

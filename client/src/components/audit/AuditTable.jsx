@@ -17,6 +17,11 @@ const labels = {
   'refund.recorded': 'Refund recorded',
   'payment.reversed': 'Payment reversed',
   'quality.recorded': 'QC record added',
+  'quality.control_created': 'QC control submitted',
+  'quality.control_approved': 'QC control approved',
+  'quality.control_rejected': 'QC control rejected',
+  'quality.control_retired': 'QC control retired',
+  'quality.reviewed': 'QC observation reviewed',
   'staff.created': 'Staff account created',
   'staff.status_changed': 'Staff status changed'
 };

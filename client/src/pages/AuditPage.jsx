@@ -58,7 +58,10 @@ export default function AuditPage() {
           ['order.created', 'Order created'], ['order.status_changed', 'Order status changed'], ['specimen.status_changed', 'Specimen status changed'],
           ['results.saved', 'Results saved'], ['critical_result.communicated', 'Critical communication'], ['report.released', 'Report released'],
           ['report.corrected', 'Report corrected'], ['payment.recorded', 'Payment recorded'], ['refund.recorded', 'Refund recorded'],
-          ['payment.reversed', 'Payment reversed'], ['quality.recorded', 'QC recorded'], ['staff.created', 'Staff created'], ['staff.status_changed', 'Staff status changed']
+          ['payment.reversed', 'Payment reversed'], ['quality.recorded', 'QC recorded'], ['quality.control_created', 'QC control submitted'],
+          ['quality.control_approved', 'QC control approved'], ['quality.control_rejected', 'QC control rejected'],
+          ['quality.control_retired', 'QC control retired'], ['quality.reviewed', 'QC observation reviewed'],
+          ['staff.created', 'Staff created'], ['staff.status_changed', 'Staff status changed']
         ].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <Button type="submit"><Search size={14} /> Apply filters</Button>
       </form>

@@ -1,6 +1,6 @@
 # Kashmir Diagnostic Lab ERP starter
 
-A modular monolith starter for Kashmir Diagnostic Lab. The first core workflow includes staff sign-in, role checks, patient registration, configurable tests and reportable parameters, order snapshots, specimen tracking, result entry, reviewer sign-off, basic quality-control records, order invoices, payment receipts, refund/reversal events, versioned report corrections, and print-ready patient reports. Inventory and integrations remain separate planned feature areas.
+A modular monolith starter for Kashmir Diagnostic Lab. The first core workflow includes staff sign-in, role checks, patient registration, configurable tests and reportable parameters, order snapshots, specimen tracking, result entry, reviewer sign-off, approved QC control definitions and observation review, order invoices, payment receipts, refund/reversal events, versioned report corrections, and print-ready patient reports. Inventory and integrations remain separate planned feature areas.
 
 ## Stack
 
@@ -76,7 +76,11 @@ All routes except health and login require `Authorization: Bearer <token>`.
 | GET | `/api/dashboard/summary` | Core operational counts |
 | GET, POST | `/api/staff` | List staff and create accounts (owner/admin) |
 | PATCH | `/api/staff/:id/status` | Activate/deactivate a staff account |
-| GET, POST | `/api/quality/records` | Review quality-control records and record an observation |
+| GET, POST | `/api/quality/controls` | List and submit QC control definitions for separate review |
+| PATCH | `/api/quality/controls/:id/review` | Approve or reject a pending control definition |
+| POST | `/api/quality/controls/:id/retire` | Retire an approved control lot with a reason |
+| GET, POST | `/api/quality/records` | List QC observations and record an observation from an approved definition |
+| PATCH | `/api/quality/records/:id/review` | Accept or reject a pending QC observation |
 | GET | `/api/billing/invoices` | List order invoices with bounded pagination |
 | GET | `/api/billing/invoices/:orderId` | Read an invoice and its immutable transaction ledger |
 | POST | `/api/billing/invoices/:orderId/payments` | Record a payment and issue a receipt |
@@ -85,4 +89,4 @@ All routes except health and login require `Authorization: Bearer <token>`.
 
 ## Important scope note
 
-This remains development software and is not ready for live patient data. It captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, records manual QC observations, applies a QC release hold when configured, stores order invoices and append-only payment/refund/reversal entries, keeps immutable report snapshots with correction reasons/reviewers/release times/SHA-256 checks, and provides a read-only audit feed for key actions. Reports print from the browser; signed PDF artifacts are not retained. Audit events are currently written as a sidecar after business writes; a transactional outbox or equivalent durable delivery mechanism is required before relying on this feed for a production audit obligation. QC expected limits are entered with each observation in this starter; an approved control-material/limit catalog and supervisor approval workflow are also needed before relying on QC holds in production. Inventory, instrument integrations, centre/branch administration, and operational security/compliance review remain. Test methods, reference intervals, critical limits, QC control definitions, tax policy, and report authorization must be supplied and approved by the laboratory.
+This remains development software and is not ready for live patient data. It captures catalog versions and order-time result definitions, validates configured result types and intervals, records result edits, requires authorized report release, uses separately approved versioned QC control definitions, requires a different reviewer for control and observation review, and blocks release unless each control active at result entry has a reviewed passing observation within its validity period. It also stores order invoices and append-only payment/refund/reversal entries, keeps immutable report snapshots with correction reasons/reviewers/release times/SHA-256 checks, and provides a read-only audit feed for key actions. Reports print from the browser; signed PDF artifacts are not retained. Audit events are currently written as a sidecar after business writes; a transactional outbox or equivalent durable delivery mechanism is required before relying on this feed for a production audit obligation. QC control limits and instrument assignments remain laboratory-entered policy that must be approved by qualified staff. Inventory, instrument integrations, branch administration, and operational security/compliance review remain. Test methods, reference intervals, critical limits, QC control definitions, tax policy, and report authorization must be supplied and approved by the laboratory.

@@ -1,0 +1,20 @@
+.quality-panel { margin-bottom: 16px; }
+.quality-panel-note { margin: 0; color: #89968b; font-size: 9px; }
+.quality-form-note { margin: 0; padding: 10px 11px; color: #738277; background: #f3f5ef; border: 1px solid #e5eae1; border-radius: 7px; font-size: 9px; line-height: 1.55; }
+.quality-approved-limits { display: grid; gap: 4px; padding: 11px 12px; color: #68786d; background: #f2f6ef; border: 1px solid #e0e9dc; border-radius: 8px; font-size: 9px; }
+.quality-approved-limits strong { color: #3c5b47; font-size: 11px; }
+.quality-approved-limits small { color: #8b9a8e; font-size: 8px; }
+.quality-review-actions { display: grid; min-width: 175px; gap: 5px; }
+.quality-review-actions input { width: 100%; height: 28px; padding: 0 7px; color: #405247; background: #fffefa; border: 1px solid #dfe5dd; border-radius: 6px; outline: 0; font-size: 9px; }
+.quality-review-actions input:focus { border-color: #8da897; box-shadow: 0 0 0 3px rgb(146 180 155 / 16%); }
+.quality-review-actions .table-actions { gap: 4px; }
+.quality-review-hint { color: #9b8560; font-size: 8px; }
+.quality-action-field textarea { width: 100%; min-height: 58px; resize: vertical; padding: 9px 10px; color: #314239; background: #fffefa; border: 1px solid #dfe5dd; border-radius: 7px; outline: 0; font: inherit; font-weight: 450; line-height: 1.5; }
+.quality-action-field textarea:focus { border-color: #8da897; box-shadow: 0 0 0 3px rgb(146 180 155 / 16%); }
+.quality-action-field textarea::placeholder { color: #a1aaa2; }
+
+@media (max-width: 680px) {
+  .quality-panel .panel-heading { flex-direction: column; }
+  .quality-panel-note { align-self: flex-start; }
+  .quality-review-actions { min-width: 150px; }
+}

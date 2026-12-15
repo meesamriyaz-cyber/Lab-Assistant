@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 
 const qualityRecordSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, default: 'main', index: true },
+  controlDefinition: { type: mongoose.Schema.Types.ObjectId, ref: 'QualityControl', required: true, index: true },
+  controlDefinitionVersion: { type: Number, required: true, min: 1 },
   test: { type: mongoose.Schema.Types.ObjectId, ref: 'Test', required: true, index: true },
   testVersion: { type: Number, required: true, min: 1 },
   analyteDefinitionId: { type: mongoose.Schema.Types.ObjectId, required: true },
@@ -17,6 +19,10 @@ const qualityRecordSchema = new mongoose.Schema({
   expectedLow: { type: Number, default: null },
   expectedHigh: { type: Number, default: null },
   status: { type: String, enum: ['passed', 'failed'], required: true, index: true },
+  reviewStatus: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending', index: true },
+  reviewNote: { type: String, trim: true, maxlength: 1000, default: '' },
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  reviewedAt: { type: Date, default: null },
   performedAt: { type: Date, required: true, index: true },
   validUntil: { type: Date, required: true },
   actionTaken: { type: String, trim: true, maxlength: 1000, default: '' },
@@ -24,5 +30,6 @@ const qualityRecordSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 qualityRecordSchema.index({ test: 1, analyteDefinitionId: 1, testVersion: 1, status: 1, performedAt: -1 });
+qualityRecordSchema.index({ branchId: 1, controlDefinition: 1, performedAt: -1 });
 
 export default mongoose.model('QualityRecord', qualityRecordSchema);

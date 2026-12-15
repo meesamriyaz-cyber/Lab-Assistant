@@ -1,3 +1,4 @@
+import QualityControl from '../../models/QualityControl.js';
 import QualityRecord from '../../models/QualityRecord.js';
 
 export async function getQualityHolds(order) {
@@ -19,25 +20,45 @@ export async function getQualityHolds(order) {
 
   const earliest = new Date(Math.min(...timestamped.map(requirement => requirement.enteredAt.getTime())));
   const latest = new Date(Math.max(...timestamped.map(requirement => requirement.enteredAt.getTime())));
-  const testIds = [...new Set(timestamped.map(requirement => String(requirement.item.test)))];
-  const testVersions = [...new Set(timestamped.map(requirement => requirement.item.testVersion))];
-  const controls = await QualityRecord.find({
+  const testIds = [...new Set(timestamped.map(({ item }) => String(item.test)))];
+  const testVersions = [...new Set(timestamped.map(({ item }) => item.testVersion))];
+  const analyteIds = [...new Set(timestamped.map(({ analyte }) => String(analyte.definitionId)))];
+  const controls = await QualityControl.find({
     branchId: order.branchId || 'main',
     test: { $in: testIds },
     testVersion: { $in: testVersions },
-    status: 'passed',
-    performedAt: { $lte: latest },
-    validUntil: { $gte: earliest }
-  }).select('test testVersion analyteDefinitionId performedAt validUntil');
+    analyteDefinitionId: { $in: analyteIds },
+    status: { $in: ['approved', 'retired'] },
+    approvedAt: { $lte: latest },
+    $or: [{ retiredAt: null }, { retiredAt: { $gte: earliest } }]
+  }).select('_id test testVersion analyteDefinitionId controlName approvedAt retiredAt');
+  const controlIds = controls.map(control => control._id);
+  const records = await QualityRecord.find({
+    branchId: order.branchId || 'main',
+    controlDefinition: { $in: controlIds },
+    performedAt: { $lte: latest }
+  }).select('controlDefinition status reviewStatus performedAt validUntil').sort({ performedAt: -1 });
+  const recordsByControl = new Map();
+  for (const record of records) {
+    const id = String(record.controlDefinition);
+    const group = recordsByControl.get(id) || [];
+    group.push(record);
+    recordsByControl.set(id, group);
+  }
 
   for (const { item, analyte, enteredAt } of timestamped) {
-    const validControl = controls.some(control =>
+    const eligible = controls.filter(control =>
       String(control.test) === String(item.test) &&
       control.testVersion === item.testVersion &&
       String(control.analyteDefinitionId) === String(analyte.definitionId) &&
-      control.performedAt <= enteredAt && control.validUntil >= enteredAt
+      control.approvedAt <= enteredAt && (!control.retiredAt || control.retiredAt >= enteredAt)
     );
-    if (!validControl) holds.push(`${item.code}: ${analyte.name}`);
+    const missingControls = eligible.length === 0 || eligible.some(control => {
+      const latestRecord = (recordsByControl.get(String(control._id)) || [])
+        .find(record => record.performedAt <= enteredAt);
+      return !latestRecord || latestRecord.status !== 'passed' || latestRecord.reviewStatus !== 'accepted' || latestRecord.validUntil < enteredAt;
+    });
+    if (missingControls) holds.push(`${item.code}: ${analyte.name}`);
   }
-  return holds;
+  return [...new Set(holds)];
 }

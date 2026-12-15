@@ -52,6 +52,18 @@
       "value": ""
     },
     {
+      "key": "qualityAnalyteId",
+      "value": ""
+    },
+    {
+      "key": "controlId",
+      "value": ""
+    },
+    {
+      "key": "qualityRecordId",
+      "value": ""
+    },
+    {
       "key": "resultValue",
       "value": "1"
     },
@@ -191,7 +203,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const body = pm.response.json();",
-                  "if (body.items?.[0]?._id) pm.collectionVariables.set('testId', body.items[0]._id);"
+                  "if (body.items?.[0]?._id) pm.collectionVariables.set('testId', body.items[0]._id);",
+                  "if (body.items?.[0]?.analytes?.[0]?._id) pm.collectionVariables.set('qualityAnalyteId', body.items[0].analytes[0]._id);"
                 ]
               }
             }
@@ -445,10 +458,101 @@
       "name": "Quality control",
       "item": [
         {
-          "name": "List recent QC records",
+          "name": "List control definitions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/quality/controls"
+          }
+        },
+        {
+          "name": "Submit a numeric control definition for review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.item?._id) pm.collectionVariables.set('controlId', body.item._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testId\": \"{{testId}}\",\n  \"analyteId\": \"{{qualityAnalyteId}}\",\n  \"controlName\": \"Level 1 control\",\n  \"lotNumber\": \"LOT-001\",\n  \"instrument\": \"Bench 1\",\n  \"expectedLow\": 0.8,\n  \"expectedHigh\": 1.2,\n  \"validityHours\": 24\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/quality/controls"
+          }
+        },
+        {
+          "name": "Approve a pending control definition (different reviewer required)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"approved\",\n  \"note\": \"Limits checked against the lab-approved control insert\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/quality/controls/{{controlId}}/review"
+          }
+        },
+        {
+          "name": "List recent QC observations",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/quality/records"
+          }
+        },
+        {
+          "name": "Record an observation from an approved definition",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.item?._id) pm.collectionVariables.set('qualityRecordId', body.item._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"controlId\": \"{{controlId}}\",\n  \"observedValue\": \"1.0\",\n  \"actionTaken\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/quality/records"
+          }
+        },
+        {
+          "name": "Review QC observation (different reviewer required)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"accepted\",\n  \"note\": \"Observation and worksheet reviewed\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/quality/records/{{qualityRecordId}}/review"
           }
         }
       ]

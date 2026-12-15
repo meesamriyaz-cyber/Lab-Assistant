@@ -9,6 +9,7 @@ const auditEventSchema = new mongoose.Schema({
       'auth.login', 'patient.created', 'test.created', 'test.updated', 'order.created', 'order.status_changed',
       'specimen.status_changed', 'results.saved', 'critical_result.communicated', 'report.released',
       'report.corrected', 'payment.recorded', 'refund.recorded', 'payment.reversed', 'quality.recorded',
+      'quality.control_created', 'quality.control_approved', 'quality.control_rejected', 'quality.control_retired', 'quality.reviewed',
       'staff.created', 'staff.status_changed'
     ],
     required: true,
