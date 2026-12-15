@@ -6,6 +6,7 @@ import { allowRoles } from '../../middleware/auth.js';
 import { nextReceiptNumber } from './numbering.js';
 import { recordAuditEvent } from '../audit/events.js';
 import { branchIdFor } from '../../config/branch.js';
+import { demoScopeFor } from '../../config/demo.js';
 
 const router = Router();
 const readRoles = ['owner', 'admin', 'receptionist', 'cashier'];
@@ -42,13 +43,13 @@ function invoiceStatus(total, paid, refunded) {
 
 function findOrderByInvoice(orderId, req) {
   if (!mongoose.isValidObjectId(orderId)) return Promise.resolve(null);
-  return LabOrder.findOne({ _id: orderId, branchId: branchIdFor(req.user), 'billing.invoiceNumber': { $exists: true } });
+  return LabOrder.findOne({ _id: orderId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), 'billing.invoiceNumber': { $exists: true } });
 }
 
 router.get('/invoices', allowRoles(...readRoles), async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const filter = { branchId: branchIdFor(req.user), 'billing.invoiceNumber': { $exists: true } };
+  const filter = { branchId: branchIdFor(req.user), ...demoScopeFor(req.user), 'billing.invoiceNumber': { $exists: true } };
   if (['unpaid', 'partial', 'paid', 'void'].includes(req.query.status)) filter['billing.status'] = req.query.status;
   const [items, total] = await Promise.all([
     LabOrder.find(filter).sort({ 'billing.issuedAt': -1 }).skip((page - 1) * limit).limit(limit),
@@ -94,6 +95,7 @@ router.post('/invoices/:orderId/payments', allowRoles(...manageRoles), async (re
     const item = await LabOrder.findOneAndUpdate({
       _id: order._id,
       branchId: order.branchId,
+      ...demoScopeFor(req.user),
       status: { $ne: 'cancelled' },
       'billing.status': { $ne: 'void' },
       'billing.balanceDue': balanceDue
@@ -150,6 +152,7 @@ router.post('/invoices/:orderId/refunds', allowRoles(...manageRoles), async (req
     const item = await LabOrder.findOneAndUpdate({
       _id: order._id,
       branchId: order.branchId,
+      ...demoScopeFor(req.user),
       'billing.balanceDue': balanceDue,
       'billing.refundedAmount': refundedAmount
     }, {
@@ -202,6 +205,7 @@ router.post('/invoices/:orderId/reversals', allowRoles('owner', 'admin'), async 
     const item = await LabOrder.findOneAndUpdate({
       _id: order._id,
       branchId: order.branchId,
+      ...demoScopeFor(req.user),
       'billing.balanceDue': balanceDue,
       'billing.refundedAmount': refundedAmount,
       'billing.transactions': { $not: { $elemMatch: { againstTransaction: original._id } } }

@@ -6,6 +6,7 @@ import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
 import { branchIdFor } from '../../config/branch.js';
+import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
 const router = Router();
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
@@ -59,7 +60,7 @@ const populateControl = [
 router.get('/controls', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
-  const filter = { branchId: branchIdFor(req.user) };
+  const filter = { branchId: branchIdFor(req.user), ...demoScopeFor(req.user) };
   if (req.query.testId) {
     if (!objectId.safeParse(req.query.testId).success) return res.status(400).json({ message: 'Test ID filter is invalid.' });
     filter.test = req.query.testId;
@@ -75,7 +76,7 @@ router.get('/controls', allowRoles('owner', 'admin', 'lab_technician', 'doctor')
 router.post('/controls', allowRoles('owner', 'admin', 'lab_technician'), async (req, res) => {
   const parsed = controlSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Check the control material, test parameter, and expected limits.' });
-  const test = await Test.findById(parsed.data.testId);
+  const test = await Test.findOne({ _id: parsed.data.testId, ...demoScopeFor(req.user) });
   if (!test?.isActive) return res.status(404).json({ message: 'Active test not found.' });
   const analyte = test.analytes.id(parsed.data.analyteId);
   if (!analyte) return res.status(404).json({ message: 'Test parameter not found.' });
@@ -97,6 +98,7 @@ router.post('/controls', allowRoles('owner', 'admin', 'lab_technician'), async (
   const branchId = branchIdFor(req.user);
   const scope = {
     branchId,
+    isDemo: isDemoUser(req.user),
     test: test._id,
     testVersion: test.version,
     analyteDefinitionId: analyte._id,
@@ -104,9 +106,9 @@ router.post('/controls', allowRoles('owner', 'admin', 'lab_technician'), async (
     lotNumber: parsed.data.lotNumber,
     instrument: parsed.data.instrument
   };
-  const existing = await QualityControl.findOne({ ...scope, status: { $in: ['pending_review', 'approved'] } });
+  const existing = await QualityControl.findOne({ ...scope, ...demoScopeFor(req.user), status: { $in: ['pending_review', 'approved'] } });
   if (existing) return res.status(409).json({ message: 'An active control definition already exists for this material and lot. Retire it before adding a replacement.' });
-  const latest = await QualityControl.findOne(scope).sort({ version: -1 }).select('version');
+  const latest = await QualityControl.findOne({ ...scope, ...demoScopeFor(req.user) }).sort({ version: -1 }).select('version');
 
   let item;
   try {
@@ -141,7 +143,7 @@ router.patch('/controls/:controlId/review', allowRoles(...reviewerRoles), async 
   if (!objectId.safeParse(req.params.controlId).success) return res.status(400).json({ message: 'Control definition ID is invalid.' });
   const parsed = controlReviewSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Choose a review decision and add a reason when rejecting a control definition.' });
-  const item = await QualityControl.findOne({ _id: req.params.controlId, branchId: branchIdFor(req.user) });
+  const item = await QualityControl.findOne({ _id: req.params.controlId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user) });
   if (!item) return res.status(404).json({ message: 'Control definition not found.' });
   if (item.status !== 'pending_review') return res.status(409).json({ message: 'Only pending control definitions can be reviewed.' });
   if (String(item.createdBy) === String(req.user.id)) return res.status(403).json({ message: 'A different staff member must review this control definition.' });
@@ -149,7 +151,7 @@ router.patch('/controls/:controlId/review', allowRoles(...reviewerRoles), async 
   const status = parsed.data.decision;
   const reviewedAt = new Date();
   const updated = await QualityControl.findOneAndUpdate(
-    { _id: item._id, branchId: branchIdFor(req.user), status: 'pending_review', createdBy: { $ne: req.user.id } },
+    { _id: item._id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: 'pending_review', createdBy: { $ne: req.user.id } },
     {
       $set: {
         status,
@@ -174,7 +176,7 @@ router.post('/controls/:controlId/retire', allowRoles(...reviewerRoles), async (
   const parsed = retirementSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Enter why this control lot is being retired.' });
   const item = await QualityControl.findOneAndUpdate(
-    { _id: req.params.controlId, branchId: branchIdFor(req.user), status: 'approved' },
+    { _id: req.params.controlId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), status: 'approved' },
     { $set: { status: 'retired', retiredBy: req.user.id, retiredAt: new Date(), retirementReason: parsed.data.reason } },
     { new: true, runValidators: true }
   ).populate(populateControl);
@@ -189,7 +191,7 @@ router.post('/controls/:controlId/retire', allowRoles(...reviewerRoles), async (
 router.get('/records', allowRoles('owner', 'admin', 'lab_technician', 'doctor'), async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
-  const filter = { branchId: branchIdFor(req.user) };
+  const filter = { branchId: branchIdFor(req.user), ...demoScopeFor(req.user) };
   if (req.query.testId) {
     if (!objectId.safeParse(req.query.testId).success) return res.status(400).json({ message: 'Test ID filter is invalid.' });
     filter.test = req.query.testId;
@@ -208,7 +210,7 @@ router.post('/records', allowRoles('owner', 'admin', 'lab_technician'), async (r
   const parsed = observationSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Check the control observation.' });
   const branchId = branchIdFor(req.user);
-  const control = await QualityControl.findOne({ _id: parsed.data.controlId, branchId, status: 'approved' });
+  const control = await QualityControl.findOne({ _id: parsed.data.controlId, branchId, ...demoScopeFor(req.user), status: 'approved' });
   if (!control) return res.status(404).json({ message: 'Approved control definition not found.' });
   const performedAt = parsed.data.performedAt ? new Date(parsed.data.performedAt) : new Date();
   const now = new Date();
@@ -233,12 +235,13 @@ router.post('/records', allowRoles('owner', 'admin', 'lab_technician'), async (r
   if (!passed && !parsed.data.actionTaken) {
     return res.status(400).json({ message: 'Record the corrective action for an out-of-range control.' });
   }
-  const test = await Test.findById(control.test);
+  const test = await Test.findOne({ _id: control.test, ...demoScopeFor(req.user) });
   const analyte = test?.analytes.id(control.analyteDefinitionId);
   const validityHours = Math.min(control.validityHours, analyte?.qualityValidityHours || control.validityHours);
   const validUntil = new Date(performedAt.getTime() + validityHours * 60 * 60 * 1000);
   const item = await QualityRecord.create({
     branchId,
+    isDemo: isDemoUser(req.user),
     controlDefinition: control._id,
     controlDefinitionVersion: control.version,
     test: control.test,
@@ -276,7 +279,7 @@ router.patch('/records/:recordId/review', allowRoles(...reviewerRoles), async (r
   if (!objectId.safeParse(req.params.recordId).success) return res.status(400).json({ message: 'QC observation ID is invalid.' });
   const parsed = recordReviewSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Choose a review decision and add a reason when rejecting a QC observation.' });
-  const filter = { _id: req.params.recordId, branchId: branchIdFor(req.user), reviewStatus: 'pending', recordedBy: { $ne: req.user.id } };
+  const filter = { _id: req.params.recordId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user), reviewStatus: 'pending', recordedBy: { $ne: req.user.id } };
   const reviewedAt = new Date();
   const item = await QualityRecord.findOneAndUpdate(filter, {
     $set: {

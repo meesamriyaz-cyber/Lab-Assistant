@@ -3,6 +3,7 @@ import { defaultBranchId } from '../config/branch.js';
 
 const auditEventSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9-]{0,29}$/, default: defaultBranchId, index: true },
+  isDemo: { type: Boolean, default: false, index: true },
   actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   action: {
     type: String,

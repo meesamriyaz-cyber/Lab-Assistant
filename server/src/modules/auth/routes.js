@@ -28,7 +28,7 @@ router.post('/login', async (req, res) => {
   await recordAuditEvent(user, { action: 'auth.login', entityType: 'staff', entityId: user.id });
   res.json({
     token,
-    user: { id: user.id, name: user.name, email: user.email, role: user.role, branchId: branchIdFor(user) }
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, branchId: branchIdFor(user), isDemo: user.isDemo === true }
   });
 });
 

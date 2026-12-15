@@ -5,6 +5,7 @@ const userSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9-]{0,29}$/, default: defaultBranchId, index: true },
   name: { type: String, required: true, trim: true, maxlength: 120 },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  isDemo: { type: Boolean, default: false, index: true },
   passwordHash: { type: String, required: true, select: false },
   role: {
     type: String,

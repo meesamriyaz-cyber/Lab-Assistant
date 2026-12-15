@@ -8,6 +8,7 @@ import { allRequiredResultsComplete, checkValue, valueFlag } from '../results/va
 import { createReportSnapshot, hashReportSnapshot } from './snapshot.js';
 import { recordAuditEvent } from '../audit/events.js';
 import { branchIdFor } from '../../config/branch.js';
+import { demoScopeFor } from '../../config/demo.js';
 
 const router = Router();
 const readRoles = ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor'];
@@ -39,7 +40,7 @@ function asVersionMetadata(entry) {
 
 router.get('/:orderId', allowRoles(...readRoles), async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.orderId)) return res.status(404).json({ message: 'Order not found.' });
-  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user) })
+  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user) })
     .populate('finalizedBy', 'name role')
     .populate('reportVersions.releasedBy', 'name role');
   if (!order) return res.status(404).json({ message: 'Order not found.' });
@@ -89,7 +90,7 @@ router.post('/:orderId/corrections', allowRoles(...correctionRoles), async (req,
     });
   }
   if (!mongoose.isValidObjectId(req.params.orderId)) return res.status(404).json({ message: 'Order not found.' });
-  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user) });
+  const order = await LabOrder.findOne({ _id: req.params.orderId, branchId: branchIdFor(req.user), ...demoScopeFor(req.user) });
   if (!order) return res.status(404).json({ message: 'Order not found.' });
   if (order.status !== 'completed' || !order.finalizedAt || order.reportVersion < 1) {
     return res.status(409).json({ message: 'Only a released report can be corrected.' });
@@ -176,6 +177,7 @@ router.post('/:orderId/corrections', allowRoles(...correctionRoles), async (req,
   const updated = await LabOrder.findOneAndUpdate({
     _id: order._id,
     branchId: branchIdFor(req.user),
+    ...demoScopeFor(req.user),
     status: 'completed',
     reportVersion: currentVersion
   }, {

@@ -3,6 +3,7 @@ import { defaultBranchId } from '../config/branch.js';
 
 const qualityRecordSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9-]{0,29}$/, default: defaultBranchId, index: true },
+  isDemo: { type: Boolean, default: false, index: true },
   controlDefinition: { type: mongoose.Schema.Types.ObjectId, ref: 'QualityControl', required: true, index: true },
   controlDefinitionVersion: { type: Number, required: true, min: 1 },
   test: { type: mongoose.Schema.Types.ObjectId, ref: 'Test', required: true, index: true },

@@ -29,6 +29,7 @@ const analyteSchema = new mongoose.Schema({
 
 const testSchema = new mongoose.Schema({
   code: { type: String, required: true, unique: true, uppercase: true, trim: true, maxlength: 30 },
+  isDemo: { type: Boolean, default: false, index: true },
   name: { type: String, required: true, trim: true, maxlength: 160 },
   department: { type: String, required: true, trim: true, maxlength: 100 },
   sampleType: { type: String, required: true, trim: true, maxlength: 100 },

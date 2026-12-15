@@ -5,6 +5,7 @@ import User from '../../models/User.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
 import { branchIdFor } from '../../config/branch.js';
+import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
 const router = Router();
 const roles = ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor', 'cashier'];
@@ -18,7 +19,7 @@ const createSchema = z.object({
 router.use(allowRoles('owner', 'admin'));
 
 router.get('/', async (req, res) => {
-  const items = await User.find({ branchId: branchIdFor(req.user) }).select('name email role branchId isActive createdAt').sort({ createdAt: -1 });
+  const items = await User.find({ branchId: branchIdFor(req.user), ...demoScopeFor(req.user) }).select('name email role branchId isDemo isActive createdAt').sort({ createdAt: -1 });
   res.json({ items });
 });
 
@@ -34,6 +35,7 @@ router.post('/', async (req, res) => {
     email: parsed.data.email,
     role: parsed.data.role,
     branchId: branchIdFor(req.user),
+    isDemo: isDemoUser(req.user),
     passwordHash
   });
   await recordAuditEvent(req.user, {
@@ -46,7 +48,7 @@ router.post('/', async (req, res) => {
 router.patch('/:id/status', async (req, res) => {
   const parsed = z.object({ isActive: z.boolean() }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: 'Choose whether this staff account should be active.' });
-  const item = await User.findOne({ _id: req.params.id, branchId: branchIdFor(req.user) });
+  const item = await User.findOne({ _id: req.params.id, branchId: branchIdFor(req.user), ...demoScopeFor(req.user) });
   if (!item) return res.status(404).json({ message: 'Staff account not found.' });
   if (String(item.id) === String(req.user.id) && !parsed.data.isActive) {
     return res.status(409).json({ message: 'You cannot deactivate your own account.' });
@@ -55,7 +57,7 @@ router.patch('/:id/status', async (req, res) => {
     return res.status(403).json({ message: 'Only an owner can change an owner account.' });
   }
   if (item.role === 'owner' && item.isActive && !parsed.data.isActive) {
-    const activeOwners = await User.countDocuments({ branchId: branchIdFor(req.user), role: 'owner', isActive: true });
+    const activeOwners = await User.countDocuments({ branchId: branchIdFor(req.user), ...demoScopeFor(req.user), role: 'owner', isActive: true });
     if (activeOwners <= 1) return res.status(409).json({ message: 'The centre must keep at least one active owner account.' });
   }
   item.isActive = parsed.data.isActive;

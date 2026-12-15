@@ -7,7 +7,9 @@
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
     "dev:api": "npm run dev -w server",
     "dev:web": "npm run dev -w client",
-    "seed": "npm run seed -w server"
+    "seed": "npm run seed -w server",
+    "seed:demo": "npm run seed:demo -w server",
+    "cleanup:demo": "npm run cleanup:demo -w server --"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

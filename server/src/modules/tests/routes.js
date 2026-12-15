@@ -3,6 +3,7 @@ import { z } from 'zod';
 import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { recordAuditEvent } from '../audit/events.js';
+import { demoScopeFor, isDemoUser } from '../../config/demo.js';
 
 const router = Router();
 
@@ -85,7 +86,7 @@ function validationResponse(res, error) {
 }
 
 router.get('/', async (req, res) => {
-  const filter = req.query.includeInactive === 'true' ? {} : { isActive: true };
+  const filter = { ...demoScopeFor(req.user), ...(req.query.includeInactive === 'true' ? {} : { isActive: true }) };
   const items = await Test.find(filter).sort({ department: 1, name: 1 });
   res.json({ items });
 });
@@ -94,7 +95,7 @@ router.post('/', allowRoles('owner', 'admin'), async (req, res) => {
   const parsed = testSchema.safeParse(req.body);
   if (!parsed.success) return validationResponse(res, parsed.error);
   try {
-    const item = await Test.create({ ...parsed.data, createdBy: req.user.id, updatedBy: req.user.id });
+    const item = await Test.create({ ...parsed.data, isDemo: isDemoUser(req.user), createdBy: req.user.id, updatedBy: req.user.id });
     await recordAuditEvent(req.user, {
       action: 'test.created', entityType: 'test', entityId: item.id, targetLabel: item.code,
       metadata: { code: item.code, version: item.version }
@@ -110,7 +111,7 @@ router.patch('/:id', allowRoles('owner', 'admin'), async (req, res) => {
   const parsed = testSchema.safeParse(req.body);
   if (!parsed.success) return validationResponse(res, parsed.error);
   try {
-    const item = await Test.findByIdAndUpdate(req.params.id, {
+    const item = await Test.findOneAndUpdate({ _id: req.params.id, ...demoScopeFor(req.user) }, {
       $set: { ...parsed.data, updatedBy: req.user.id },
       $inc: { version: 1 }
     }, { new: true, runValidators: true });

@@ -21,6 +21,7 @@ export async function recordAuditEvent(user, event) {
   try {
     return await AuditEvent.create({
       branchId: branchIdFor(user),
+      isDemo: user.isDemo === true,
       actor: user.id || user._id,
       action: event.action,
       entityType: event.entityType,

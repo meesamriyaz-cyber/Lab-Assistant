@@ -23,6 +23,36 @@ Requirements: Node.js 24 or newer, npm, and Docker (or a MongoDB instance).
 6. Start the API and client with `npm run dev`.
 7. Open `http://localhost:5173` and sign in with the email/password from `.env`.
 
+## Demo data for local testing
+
+Demo fixtures are synthetic and visibly labelled. Demo staff accounts only see records marked `isDemo=true`; regular staff only see non-demo records. The demo test uses a made-up analyte and reference interval that are not clinically valid.
+
+1. In `.env`, set `DEMO_SEED_DATABASE` to the exact database name used by `MONGODB_URI` and set `SEED_DEMO_PASSWORD` to a unique password of at least 12 characters.
+2. Run `npm run seed:demo`.
+3. Sign in with one of these accounts. All use `SEED_DEMO_PASSWORD`:
+   - `demo.owner.<branch>@kdl.test`
+   - `demo.reception.<branch>@kdl.test`
+   - `demo.technician.<branch>@kdl.test`
+   - `demo.reviewer.<branch>@kdl.test`
+
+The seed creates or reuses a demo-only test, patient, QC control and observation, and three orders that cover the worklist, review, and released-report screens. It refuses `NODE_ENV=production` and refuses to proceed unless the connected database name exactly matches `DEMO_SEED_DATABASE`.
+
+## Remove demo data before rollout
+
+The cleanup script only queries records explicitly marked `isDemo=true`; it never deletes order or receipt sequence counters. First set `DEMO_CLEANUP_DATABASE` to the exact target database name and run the dry run:
+
+```powershell
+npm run cleanup:demo
+```
+
+Review the database name and collection counts. To delete those records, pass `--confirm`:
+
+```powershell
+npm run cleanup:demo -- --confirm
+```
+
+When `NODE_ENV=production`, the script also requires `ALLOW_PRODUCTION_DEMO_CLEANUP=yes`. The exact database-name check and explicit confirmation remain required. The cleanup is repeatable; rerunning it after deletion removes zero additional records.
+
 The API runs at `http://localhost:4000`; health check: `GET /api/health`.
 
 To explore the API in Postman, import `postman/Diagnostic-Centre-ERP.postman_collection.json`, then set the `email` and `password` collection variables to your seeded admin credentials. The login request stores a bearer token for the remaining requests.

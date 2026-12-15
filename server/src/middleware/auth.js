@@ -10,7 +10,7 @@ export async function authenticate(req, res, next) {
 
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(payload.sub).select('_id name email role branchId isActive');
+    const user = await User.findById(payload.sub).select('_id name email role branchId isDemo isActive');
     if (!user?.isActive) return res.status(401).json({ message: 'This account is unavailable.' });
     if (!user.branchId) user.branchId = branchIdFor(user);
     req.user = user;

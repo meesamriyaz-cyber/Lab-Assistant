@@ -4,6 +4,7 @@ import { defaultBranchId } from '../config/branch.js';
 const patientSchema = new mongoose.Schema({
   branchId: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9-]{0,29}$/, default: defaultBranchId, index: true },
   patientCode: { type: String, required: true, unique: true, index: true },
+  isDemo: { type: Boolean, default: false, index: true },
   firstName: { type: String, required: true, trim: true, maxlength: 80 },
   lastName: { type: String, required: true, trim: true, maxlength: 80 },
   dateOfBirth: { type: Date },
