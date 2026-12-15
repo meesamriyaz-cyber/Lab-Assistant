@@ -562,6 +562,18 @@
           }
         }
       ]
+    },
+    {
+      "name": "Audit history (owner/admin)",
+      "item": [
+        {
+          "name": "List recent audit events",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/audit?limit=50"
+          }
+        }
+      ]
     }
   ]
 }

@@ -5,6 +5,7 @@ import { getQualityHolds } from '../quality/holds.js';
 import { allRequiredResultsComplete, checkValue, valueFlag } from './validation.js';
 import { createReportSnapshot, hashReportSnapshot } from '../reports/snapshot.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const resultSchema = z.object({
@@ -86,6 +87,10 @@ router.patch('/:orderId', allowRoles('owner', 'admin', 'lab_technician', 'doctor
   order.resultUpdatedAt = now;
   order.status = allRequiredResultsComplete(order) ? 'awaiting_review' : 'processing';
   await order.save();
+  if (changes.length) await recordAuditEvent(req.user, {
+    action: 'results.saved', entityType: 'result', entityId: order.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, changedCount: changes.length }
+  });
   res.json({ item: order, changed: changes.length });
 });
 
@@ -104,6 +109,10 @@ router.post('/:orderId/critical-ack', allowRoles('owner', 'admin', 'lab_technici
   analyte.criticalAcknowledgedAt = new Date();
   analyte.criticalContactNote = parsed.data.note;
   await order.save();
+  await recordAuditEvent(req.user, {
+    action: 'critical_result.communicated', entityType: 'result', entityId: order.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, changedCount: 1 }
+  });
   res.json({ item: order });
 });
 
@@ -131,6 +140,7 @@ router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async 
   const version = order.reportVersion + 1;
   const releasedAt = new Date();
   const snapshot = createReportSnapshot(order);
+  const contentHash = hashReportSnapshot(snapshot);
   const item = await LabOrder.findOneAndUpdate({
     _id: order._id,
     branchId: order.branchId,
@@ -145,11 +155,15 @@ router.post('/:orderId/finalize', allowRoles('owner', 'admin', 'doctor'), async 
       reason: '',
       releasedAt,
       releasedBy: req.user.id,
-      contentHash: hashReportSnapshot(snapshot),
+      contentHash,
       snapshot
     } }
   }, { new: true, runValidators: true });
   if (!item) return res.status(409).json({ message: 'The report changed while it was being released. Reload the order.' });
+  await recordAuditEvent(req.user, {
+    action: 'report.released', entityType: 'report', entityId: order.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, reportVersion: version, contentHash }
+  });
   res.json({ item });
 });
 

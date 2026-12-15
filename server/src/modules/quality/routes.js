@@ -3,6 +3,7 @@ import { z } from 'zod';
 import QualityRecord from '../../models/QualityRecord.js';
 import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const createSchema = z.object({
@@ -98,6 +99,10 @@ router.post('/records', allowRoles('owner', 'admin', 'lab_technician'), async (r
   });
   await item.populate('test', 'code name');
   await item.populate('recordedBy', 'name');
+  await recordAuditEvent(req.user, {
+    action: 'quality.recorded', entityType: 'quality', entityId: item.id, targetLabel: item.test.code,
+    metadata: { code: item.analyteCode, version: item.testVersion, qualityStatus: item.status }
+  });
   res.status(201).json({ item });
 });
 

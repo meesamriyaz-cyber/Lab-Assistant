@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 
@@ -94,6 +95,10 @@ router.post('/', allowRoles('owner', 'admin'), async (req, res) => {
   if (!parsed.success) return validationResponse(res, parsed.error);
   try {
     const item = await Test.create({ ...parsed.data, createdBy: req.user.id, updatedBy: req.user.id });
+    await recordAuditEvent(req.user, {
+      action: 'test.created', entityType: 'test', entityId: item.id, targetLabel: item.code,
+      metadata: { code: item.code, version: item.version }
+    });
     return res.status(201).json({ item });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: 'That test code is already in use.' });
@@ -110,6 +115,10 @@ router.patch('/:id', allowRoles('owner', 'admin'), async (req, res) => {
       $inc: { version: 1 }
     }, { new: true, runValidators: true });
     if (!item) return res.status(404).json({ message: 'Test not found.' });
+    await recordAuditEvent(req.user, {
+      action: 'test.updated', entityType: 'test', entityId: item.id, targetLabel: item.code,
+      metadata: { code: item.code, version: item.version }
+    });
     return res.json({ item });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ message: 'That test code is already in use.' });

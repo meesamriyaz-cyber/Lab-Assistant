@@ -6,6 +6,7 @@ import { allowRoles } from '../../middleware/auth.js';
 import { getQualityHolds } from '../quality/holds.js';
 import { allRequiredResultsComplete, checkValue, valueFlag } from '../results/validation.js';
 import { createReportSnapshot, hashReportSnapshot } from './snapshot.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const readRoles = ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor'];
@@ -185,6 +186,10 @@ router.post('/:orderId/corrections', allowRoles(...correctionRoles), async (req,
     $push: { reportVersions: { $each: versionsToAppend } }
   }, { new: true, runValidators: true });
   if (!updated) return res.status(409).json({ message: 'The report changed while the correction was being released. Reload it and try again.' });
+  await recordAuditEvent(req.user, {
+    action: 'report.corrected', entityType: 'report', entityId: order.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, reportVersion: nextVersion, contentHash: hashReportSnapshot(snapshot) }
+  });
   res.status(201).json({ item: updated, reportVersion: nextVersion });
 });
 

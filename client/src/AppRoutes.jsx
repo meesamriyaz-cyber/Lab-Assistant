@@ -17,6 +17,7 @@ const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
 const QualityPage = lazy(() => import('./pages/QualityPage.jsx'));
 const BillingPage = lazy(() => import('./pages/BillingPage.jsx'));
 const ReportCorrectionPage = lazy(() => import('./pages/ReportCorrectionPage.jsx'));
+const AuditPage = lazy(() => import('./pages/AuditPage.jsx'));
 
 function Page({ children }) {
   return <Suspense fallback={<RouteLoader />}>{children}</Suspense>;
@@ -30,6 +31,7 @@ export default function AppRoutes() {
   const canReadQuality = uiConfig.permissions.qualityRead.includes(user?.role);
   const canReadBilling = uiConfig.permissions.billingRead.includes(user?.role);
   const canCorrectReports = uiConfig.permissions.reportCorrect.includes(user?.role);
+  const canReadAudit = uiConfig.permissions.auditRead.includes(user?.role);
 
   useEffect(() => {
     document.title = `${uiConfig.brand.name} | Core ERP`;
@@ -48,6 +50,7 @@ export default function AppRoutes() {
         <Route path="reports/:orderId/correct" element={canCorrectReports ? <Page><ReportCorrectionPage /></Page> : <Navigate to="/" replace />} />
         <Route path="quality" element={canReadQuality ? <Page><QualityPage /></Page> : <Navigate to="/" replace />} />
         <Route path="billing" element={canReadBilling ? <Page><BillingPage /></Page> : <Navigate to="/" replace />} />
+        <Route path="audit" element={canReadAudit ? <Page><AuditPage /></Page> : <Navigate to="/" replace />} />
         <Route path="tests" element={<Page><TestsPage /></Page>} />
         <Route path="team" element={canManageTeam ? <Page><TeamPage /></Page> : <Navigate to="/" replace />} />
       </Route>

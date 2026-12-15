@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import User from '../../models/User.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const roles = ['owner', 'admin', 'receptionist', 'lab_technician', 'doctor', 'cashier'];
@@ -33,6 +34,10 @@ router.post('/', async (req, res) => {
     role: parsed.data.role,
     passwordHash
   });
+  await recordAuditEvent(req.user, {
+    action: 'staff.created', entityType: 'staff', entityId: item.id,
+    metadata: { role: item.role, isActive: item.isActive }
+  });
   res.status(201).json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, isActive: item.isActive, createdAt: item.createdAt } });
 });
 
@@ -53,6 +58,10 @@ router.patch('/:id/status', async (req, res) => {
   }
   item.isActive = parsed.data.isActive;
   await item.save();
+  await recordAuditEvent(req.user, {
+    action: 'staff.status_changed', entityType: 'staff', entityId: item.id,
+    metadata: { role: item.role, isActive: item.isActive }
+  });
   res.json({ item: { id: item.id, name: item.name, email: item.email, role: item.role, isActive: item.isActive, createdAt: item.createdAt } });
 });
 

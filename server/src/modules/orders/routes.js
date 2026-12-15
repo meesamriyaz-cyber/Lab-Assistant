@@ -6,6 +6,7 @@ import Test from '../../models/Test.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { nextOrderNumber } from './numbering.js';
 import { snapshotTest } from './snapshots.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const createSchema = z.object({
@@ -87,6 +88,10 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist', 'doctor'), async (
     createdBy: req.user.id
   });
   await order.populate('patient', 'patientCode firstName lastName phone');
+  await recordAuditEvent(req.user, {
+    action: 'order.created', entityType: 'order', entityId: order.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, testCount: order.items.length, invoiceNumber: order.billing.invoiceNumber }
+  });
   res.status(201).json({ item: order });
 });
 
@@ -107,6 +112,7 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
   if (parsed.data.status !== order.status && !allowedNext[order.status].includes(parsed.data.status)) {
     return res.status(409).json({ message: `Cannot move an order from ${order.status} to ${parsed.data.status}.` });
   }
+  const fromStatus = order.status;
   if (parsed.data.status === 'cancelled' && order.items.some(item => item.analytes.some(analyte => analyte.value))) {
     return res.status(409).json({ message: 'An order with entered results cannot be cancelled. Use the correction workflow.' });
   }
@@ -126,6 +132,10 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
     const updated = await LabOrder.findOneAndUpdate(filter, { $set: set }, { new: true });
     if (!updated) return res.status(409).json({ message: 'The order or invoice changed. Reload it before cancelling.' });
     await updated.populate('patient', 'patientCode firstName lastName phone');
+    await recordAuditEvent(req.user, {
+      action: 'order.status_changed', entityType: 'order', entityId: updated.id, targetLabel: updated.orderNumber,
+      metadata: { orderNumber: updated.orderNumber, fromStatus, toStatus: 'cancelled' }
+    });
     return res.json({ item: updated });
   }
   if (parsed.data.status === 'collected') {
@@ -153,6 +163,10 @@ router.patch('/:id/status', allowRoles('owner', 'admin', 'receptionist', 'lab_te
   order.status = parsed.data.status;
   await order.save();
   await order.populate('patient', 'patientCode firstName lastName phone');
+  await recordAuditEvent(req.user, {
+    action: 'order.status_changed', entityType: 'order', entityId: order.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, fromStatus, toStatus: order.status }
+  });
   res.json({ item: order });
 });
 
@@ -177,6 +191,7 @@ router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'recept
   if (!allowed[item.specimenStatus]?.includes(nextStatus)) {
     return res.status(409).json({ message: `Cannot move a specimen from ${item.specimenStatus} to ${nextStatus}.` });
   }
+  const fromSpecimenStatus = item.specimenStatus;
   const eventStatus = item.specimenStatus === 'rejected' && nextStatus === 'collected' ? 'recollected' : nextStatus;
   item.specimenStatus = nextStatus;
   item.specimenStatusChangedAt = new Date();
@@ -187,6 +202,10 @@ router.patch('/:id/items/:itemId/specimen', allowRoles('owner', 'admin', 'recept
   else if (['registered', 'collected'].includes(order.status)) order.status = 'collected';
   await order.save();
   await order.populate('patient', 'patientCode firstName lastName phone');
+  await recordAuditEvent(req.user, {
+    action: 'specimen.status_changed', entityType: 'specimen', entityId: item.id, targetLabel: order.orderNumber,
+    metadata: { orderNumber: order.orderNumber, fromStatus: fromSpecimenStatus, specimenStatus: eventStatus }
+  });
   res.json({ item: order });
 });
 

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import Patient from '../../models/Patient.js';
 import { allowRoles } from '../../middleware/auth.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const patientSchema = z.object({
@@ -45,6 +46,9 @@ router.post('/', allowRoles('owner', 'admin', 'receptionist'), async (req, res) 
     dateOfBirth: data.dateOfBirth || undefined,
     patientCode: `PT-${new Date().getFullYear()}-${randomBytes(3).toString('hex').toUpperCase()}`,
     createdBy: req.user.id
+  });
+  await recordAuditEvent(req.user, {
+    action: 'patient.created', entityType: 'patient', entityId: patient.id, targetLabel: patient.patientCode
   });
   res.status(201).json({ item: patient });
 });

@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   FlaskConical,
   LayoutDashboard,
+  History,
   ReceiptText,
   ShieldCheck,
   UsersRound
@@ -33,6 +34,7 @@ export const uiConfig = {
     { to: '/results', label: 'Result workbench', icon: ClipboardCheck, roles: ['owner', 'admin', 'lab_technician', 'doctor'] },
     { to: '/quality', label: 'Quality control', icon: BadgeCheck, roles: ['owner', 'admin', 'lab_technician', 'doctor'] },
     { to: '/billing', label: 'Billing', icon: ReceiptText, roles: ['owner', 'admin', 'receptionist', 'cashier'] },
+    { to: '/audit', label: 'Audit history', icon: History, roles: administratorRoles },
     { to: '/tests', label: 'Test catalog', icon: FlaskConical },
     { to: '/team', label: 'Team access', icon: ShieldCheck, roles: administratorRoles }
   ],
@@ -75,6 +77,7 @@ export const uiConfig = {
     billingRead: ['owner', 'admin', 'receptionist', 'cashier'],
     billingManage: ['owner', 'admin', 'cashier'],
     billingReverse: ['owner', 'admin'],
+    auditRead: administratorRoles,
     teamManage: administratorRoles
   }
 };

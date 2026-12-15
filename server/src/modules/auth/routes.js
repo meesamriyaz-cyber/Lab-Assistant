@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import User from '../../models/User.js';
 import { authenticate } from '../../middleware/auth.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const loginSchema = z.object({
@@ -23,6 +24,7 @@ router.post('/login', async (req, res) => {
   const token = jwt.sign({ sub: user.id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '8h'
   });
+  await recordAuditEvent(user, { action: 'auth.login', entityType: 'staff', entityId: user.id });
   res.json({
     token,
     user: { id: user.id, name: user.name, email: user.email, role: user.role }

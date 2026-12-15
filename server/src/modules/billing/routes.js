@@ -4,6 +4,7 @@ import { z } from 'zod';
 import LabOrder from '../../models/LabOrder.js';
 import { allowRoles } from '../../middleware/auth.js';
 import { nextReceiptNumber } from './numbering.js';
+import { recordAuditEvent } from '../audit/events.js';
 
 const router = Router();
 const readRoles = ['owner', 'admin', 'receptionist', 'cashier'];
@@ -103,6 +104,10 @@ router.post('/invoices/:orderId/payments', allowRoles(...manageRoles), async (re
     }, { new: true, runValidators: true });
     if (item) {
       await item.populate('billing.transactions.recordedBy', 'name');
+      await recordAuditEvent(req.user, {
+        action: 'payment.recorded', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
+        metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
+      });
       return res.status(201).json({ item, transaction: item.billing.transactions.id(transaction._id) });
     }
   }
@@ -154,6 +159,10 @@ router.post('/invoices/:orderId/refunds', allowRoles(...manageRoles), async (req
     }, { new: true, runValidators: true });
     if (item) {
       await item.populate('billing.transactions.recordedBy', 'name');
+      await recordAuditEvent(req.user, {
+        action: 'refund.recorded', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
+        metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
+      });
       return res.status(201).json({ item, transaction: item.billing.transactions.id(transaction._id) });
     }
   }
@@ -203,6 +212,10 @@ router.post('/invoices/:orderId/reversals', allowRoles('owner', 'admin'), async 
     }, { new: true, runValidators: true });
     if (item) {
       await item.populate('billing.transactions.recordedBy', 'name');
+      await recordAuditEvent(req.user, {
+        action: 'payment.reversed', entityType: 'invoice', entityId: order.id, targetLabel: order.billing.invoiceNumber,
+        metadata: { invoiceNumber: order.billing.invoiceNumber, receiptNumber: transaction.receiptNumber, paymentMethod: transaction.method, amount: transaction.amount }
+      });
       return res.status(201).json({ item, transaction: item.billing.transactions.id(transaction._id) });
     }
   }
